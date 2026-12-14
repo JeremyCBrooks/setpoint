@@ -1,0 +1,14 @@
+{
+  "$schema": "../../src/schema/source.schema.json",
+  "name": "zdi_upcoming",
+  "type": "rss",
+  "url": "https://www.zerodayinitiative.com/rss/upcoming/",
+  "enabled": false,
+  "poll_minutes": 60,
+  "category": "trial",
+  "products_from": "cert_eu",
+  "min_records": 1,
+  "cve_scope": "headline",
+  "https_links": true,
+  "id_pattern": "ZDI-CAN-\\d+"
+}

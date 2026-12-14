@@ -1,0 +1,17 @@
+{
+  "$schema": "../../src/schema/source.schema.json",
+  "name": "fortinet_csaf",
+  "for_products": [
+    "FortiGate / FortiOS",
+    "Fortinet (other products)"
+  ],
+  "type": "csaf",
+  "url": "https://filestore.fortinet.com/fortiguard/rss/ir.xml",
+  "index_format": "rss",
+  "document_pattern": "/psirt/(?P<id>csaf_[^/<>? ]+)\\.json",
+  "document_template": "https://filestore.fortinet.com/fortiguard/psirt/{id}.json",
+  "poll_minutes": 30,
+  "max_pages": 55,
+  "pause_seconds": 0.3,
+  "score_by_name": true
+}

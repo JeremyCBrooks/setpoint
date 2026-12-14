@@ -1,0 +1,13 @@
+{
+  "$schema": "../../src/schema/source.schema.json",
+  "name": "unit42",
+  "type": "rss",
+  "category": "incident",
+  "enabled": true,
+  "url": "https://unit42.paloaltonetworks.com/feed/",
+  "poll_minutes": 180,
+  "article_selector": ".be__contents-wrapper",
+  "max_articles": 15,
+  "cve_scope": "sentence",
+  "products_from": "fortinet_advisories"
+}

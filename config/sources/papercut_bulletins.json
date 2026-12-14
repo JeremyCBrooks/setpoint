@@ -1,0 +1,29 @@
+{
+  "$schema": "../../src/schema/source.schema.json",
+  "name": "papercut_bulletins",
+  "type": "html",
+  "for_products": [
+    "PaperCut"
+  ],
+  "url": "https://www.papercut.com/kb/Category/SecurityBulletins/",
+  "poll_minutes": 30,
+  "products": [
+    {
+      "pattern": "PaperCut NG/MF",
+      "vendor": "PaperCut",
+      "product": "PaperCut NG/MF"
+    }
+  ],
+  "title_pattern": "PaperCut NG/MF.*\\(\\d{1,2} [A-Za-z]{3} \\d{4}\\)",
+  "selectors": {
+    "item": "li.kb-content__list-item",
+    "title": "a",
+    "link": "a",
+    "date": "a"
+  },
+  "date_pattern": "\\d{1,2} [A-Za-z]{3} \\d{4}",
+  "date_format": "%d %b %Y",
+  "article_selector": "#kb-content",
+  "issue_pattern": "(?P<id>CVE-\\d{4}-\\d{4,})(?:(?:(?!CVE-).){0,1300}?\\d+(?:\\.\\d+)?\\s+\\(\\w+\\)\\s+CVSS:)?",
+  "score_pattern": "(\\d+(?:\\.\\d+)?)\\s+\\(\\w+\\)\\s+CVSS:"
+}

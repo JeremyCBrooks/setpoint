@@ -1,0 +1,12 @@
+{
+  "$schema": "../../src/schema/source.schema.json",
+  "name": "redis_advisories",
+  "poll_minutes": 15,
+  "type": "github_advisories",
+  "for_products": [
+    "Redis"
+  ],
+  "vendor": "Redis",
+  "product": "Redis",
+  "url": "https://api.github.com/repos/redis/redis/security-advisories"
+}

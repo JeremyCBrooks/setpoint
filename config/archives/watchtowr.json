@@ -1,0 +1,15 @@
+{
+  "$schema": "../../src/schema/source.schema.json",
+  "name": "watchtowr",
+  "type": "html",
+  "url": "https://labs.watchtowr.com/page/2/",
+  "selectors": {
+    "item": "article.gh-card",
+    "title": "h2",
+    "link": "a.gh-card-link",
+    "date": "time",
+    "description": ".gh-card-excerpt"
+  },
+  "cve_scope": "document",
+  "issue_links": true
+}

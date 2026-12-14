@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Offline backtest definition",
+  "description": "Paths resolve relative to this definition. Run with uv run tools/backtest.py followed by the definition path.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["mode", "stack_path", "sample_path"],
+  "properties": {
+    "$schema": {"type": "string"},
+    "mode": {"enum": ["cohort", "regression"]},
+    "stack_path": {"type": "string", "pattern": "\\S", "description": "Settings to load for this replay."},
+    "run": {
+      "description": "Override the product selection in the settings.",
+      "oneOf": [
+        {"const": "*"},
+        {"type": "array", "minItems": 1, "items": {"type": "string", "minLength": 1}}
+      ]
+    },
+    "sample_path": {"type": "string", "pattern": "\\S", "description": "Dated cohort inputs or warning expectations."},
+    "title": {"type": "string", "pattern": "\\S", "description": "Cohort heading."},
+    "disclosures_path": {"type": "string", "pattern": "\\S", "description": "Vendor disclosures scored separately from the warning sample."}
+  },
+  "if": {"properties": {"mode": {"const": "cohort"}}},
+  "then": {"required": ["title"], "not": {"required": ["disclosures_path"]}},
+  "else": {"required": ["disclosures_path"], "not": {"required": ["title"]}}
+}

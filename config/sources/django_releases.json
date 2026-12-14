@@ -1,0 +1,19 @@
+{
+  "$schema": "../../src/schema/source.schema.json",
+  "name": "django_releases",
+  "poll_minutes": 15,
+  "type": "rss",
+  "for_products": [
+    "Django"
+  ],
+  "url": "https://www.djangoproject.com/rss/weblog/",
+  "issue_pattern": "(?P<id>CVE-\\d{4}-\\d{4,}):(?:(?!CVE-\\d{4}-\\d{4,}:).){0,8000}?severity\\s+[\"\\u201c](?P<severity>[a-z]+)[\"\\u201d]",
+  "products": [
+    {
+      "pattern": "Django security releases",
+      "vendor": "djangoproject",
+      "product": "Django"
+    }
+  ],
+  "title_pattern": "Django security releases"
+}

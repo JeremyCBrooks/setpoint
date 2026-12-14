@@ -1,0 +1,23 @@
+{
+  "$schema": "../../src/schema/source.schema.json",
+  "name": "cert_pl_research",
+  "for_products": [
+    "MikroTik"
+  ],
+  "type": "rss",
+  "url": "https://cert.pl/en/rss.xml",
+  "poll_minutes": 30,
+  "products": [
+    {
+      "pattern": "\\bMikroTik\\b",
+      "vendor": "MikroTik",
+      "product": "RouterOS"
+    }
+  ],
+  "category": "research",
+  "title_pattern": "\\bMikroTik\\b.*\\bRouterOS\\b",
+  "article_selector": "div.entry",
+  "max_articles": 5,
+  "issue_pattern": "(?P<id>CVE-\\d{4}-\\d{4,})(?:\\s*[-\u2013\u2014]\\s*(?:(?!CVE-).){0,220}?\\(CVSS:\\s*\\d+(?:\\.\\d+)?\\))?",
+  "score_pattern": "\\(CVSS:\\s*(\\d+(?:\\.\\d+)?)\\)"
+}

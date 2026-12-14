@@ -1,0 +1,359 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://setpoint.local/schema/products.schema.json",
+  "title": "Setpoint product catalog",
+  "type": "object",
+  "required": [
+    "products"
+  ],
+  "additionalProperties": false,
+  "patternProperties": {
+    "^_": {
+      "type": [
+        "string",
+        "array",
+        "object"
+      ],
+      "description": "Free-form help text; ignored by the program."
+    }
+  },
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "products": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/product"
+      }
+    }
+  },
+  "$defs": {
+    "product": {
+      "type": "object",
+      "required": [
+        "name",
+        "match"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Unique product name. This is what appears in alerts and in the run list."
+        },
+        "enabled": {
+          "type": "boolean",
+          "default": true
+        },
+        "includes": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": "Names of other products that this one is built on or ships with. Running this product switches those on too."
+        },
+        "tags": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Free-form labels that rules can test with stack.tags."
+        },
+        "euvd_vendor": {
+          "description": "Local vendor label for legacy cache coverage checks only.",
+          "oneOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "minItems": 1
+            }
+          ]
+        },
+        "note": {
+          "type": "string"
+        },
+        "match": {
+          "$ref": "#/$defs/condition",
+          "description": "When this passes for one of a flaw's vendor/product pairs, the flaw affects this product."
+        },
+        "exclude_products": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": "Skip explicitly excluded product or version labels. Other labels can still match."
+        },
+        "installed_versions": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": "Exact installed labels to compare with the version captured from an affected product."
+        },
+        "version_pattern": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Full-label regular expression with one capture group. Unknown and ambiguous labels stay in scope."
+        },
+        "possible": {
+          "$ref": "#/$defs/condition",
+          "description": "A possible product association. Only uncertain rules may fire when this is the only match."
+        }
+      },
+      "dependentRequired": {
+        "installed_versions": [
+          "version_pattern"
+        ],
+        "version_pattern": [
+          "installed_versions"
+        ]
+      }
+    },
+    "condition": {
+      "description": "Either one test {field, op, value} or a group: all / any / not. Groups nest to any depth.",
+      "oneOf": [
+        {
+          "$ref": "#/$defs/test"
+        },
+        {
+          "$ref": "#/$defs/all"
+        },
+        {
+          "$ref": "#/$defs/any"
+        },
+        {
+          "$ref": "#/$defs/not"
+        }
+      ]
+    },
+    "all": {
+      "type": "object",
+      "required": [
+        "all"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "all": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/condition"
+          },
+          "description": "Every condition in the list must pass."
+        }
+      }
+    },
+    "any": {
+      "type": "object",
+      "required": [
+        "any"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "any": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/condition"
+          },
+          "description": "At least one condition in the list must pass."
+        }
+      }
+    },
+    "not": {
+      "type": "object",
+      "required": [
+        "not"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "not": {
+          "$ref": "#/$defs/condition",
+          "description": "Passes when the inner condition fails."
+        }
+      }
+    },
+    "test": {
+      "type": "object",
+      "required": [
+        "field",
+        "op",
+        "value"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "field": {
+          "enum": [
+            "advised_at",
+            "advisory_source",
+            "confidentiality_impact",
+            "integrity_impact",
+            "availability_impact",
+            "assessment_description",
+            "attack_vector",
+            "cvss",
+            "cvss_changed_at",
+            "description",
+            "epss",
+            "exploited",
+            "exploited_at",
+            "exploited_first_at",
+            "exploited_listed_at",
+            "exploited_source_count",
+            "exploited_sources",
+            "first_seen_at",
+            "has_cve",
+            "id",
+            "in_cisa_kev",
+            "privileges_required",
+            "product",
+            "publicly_disclosed",
+            "published",
+            "ransomware",
+            "severity",
+            "sources",
+            "text",
+            "title",
+            "updated",
+            "user_interaction",
+            "vendor",
+            "verified_at",
+            "advisory_text",
+            "advisory_category",
+            "advisory_signals",
+            "advisory_id_basis",
+            "assessment_source",
+            "reported_packages"
+          ],
+          "description": "The fact to test."
+        },
+        "op": {
+          "enum": [
+            "==",
+            "!=",
+            ">",
+            ">=",
+            "<",
+            "<=",
+            "matches",
+            "contains",
+            "in",
+            "exists",
+            "within_days",
+            "older_than_days"
+          ],
+          "description": "How to compare the fact with value."
+        },
+        "value": {
+          "description": "What to compare against. Its type depends on op."
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "op": {
+                "enum": [
+                  ">",
+                  ">=",
+                  "<",
+                  "<=",
+                  "within_days",
+                  "older_than_days"
+                ]
+              }
+            },
+            "required": [
+              "op"
+            ]
+          },
+          "then": {
+            "properties": {
+              "value": {
+                "type": "number"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "op": {
+                "const": "matches"
+              }
+            },
+            "required": [
+              "op"
+            ]
+          },
+          "then": {
+            "properties": {
+              "value": {
+                "oneOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                ],
+                "description": "A regular expression (case-insensitive), or a list where any one may match."
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "op": {
+                "const": "in"
+              }
+            },
+            "required": [
+              "op"
+            ]
+          },
+          "then": {
+            "properties": {
+              "value": {
+                "type": "array"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "op": {
+                "const": "exists"
+              }
+            },
+            "required": [
+              "op"
+            ]
+          },
+          "then": {
+            "properties": {
+              "value": {
+                "type": "boolean"
+              }
+            }
+          }
+        }
+      ]
+    }
+  }
+}

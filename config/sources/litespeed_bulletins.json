@@ -1,0 +1,24 @@
+{
+  "$schema": "../../src/schema/source.schema.json",
+  "name": "litespeed_bulletins",
+  "for_products": [
+    "LiteSpeed cPanel plugin"
+  ],
+  "type": "rss",
+  "url": "https://blog.litespeedtech.com/feed/",
+  "poll_minutes": 30,
+  "products": [
+    {
+      "pattern": "\\bLiteSpeed cPanel Plugin\\b",
+      "vendor": "LiteSpeed",
+      "product": "cPanel plugin"
+    }
+  ],
+  "title_pattern": "^Security Update for LiteSpeed cPanel Plugin\\b",
+  "article_selector": "article.post",
+  "max_articles": 5,
+  "issue_pattern": "^(?:(?!CVE-).){0,1800}?(?:has been assigned|assigned the identifier)\\s+(?P<id>CVE-\\d{4}-\\d{4,})(?!\\d)(?!.*CVE-)",
+  "signals": {
+    "urgent": "^Security Update for LiteSpeed cPanel Plugin\\b\\s+We have an urgent security update for LiteSpeed\\b"
+  }
+}

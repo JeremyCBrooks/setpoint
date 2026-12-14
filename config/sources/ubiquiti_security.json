@@ -1,0 +1,20 @@
+{
+  "$schema": "../../src/schema/source.schema.json",
+  "name": "ubiquiti_security",
+  "for_products": [
+    "Ubiquiti"
+  ],
+  "type": "rss",
+  "url": "https://community.ui.com/rss/releases/Security/f3f45fa2-1784-4594-b48d-28baf317b208",
+  "poll_minutes": 30,
+  "products": [
+    {
+      "pattern": "^Security Advisory Bulletin\\b",
+      "vendor": "Ubiquiti",
+      "product": "Security bulletin"
+    }
+  ],
+  "title_pattern": "^Security Advisory Bulletin\\b",
+  "issue_pattern": "(?:\\bBase Score:\\s*\\d+(?:\\s*\\.\\s*\\d+)?\\s+\\(?(?P<severity>Critical|High|Medium|Low)\\b(?:(?!CVE-|Base Score:|\\bSummary \\d).){0,180}?\\bCVE\\s*:\\s*)?(?P<id>CVE-\\d{4}-\\d{4,})",
+  "score_pattern": "\\bBase Score:\\s*(\\d+(?:\\.\\d+)?)\\b(?!\\s*\\.)"
+}

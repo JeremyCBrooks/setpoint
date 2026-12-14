@@ -1,0 +1,36 @@
+{
+  "$schema": "../../src/schema/source.schema.json",
+  "name": "singapore_alerts",
+  "for_products": [
+    "SmarterTools SmarterMail",
+    "HPE OneView",
+    "Juniper Session Smart"
+  ],
+  "type": "rss",
+  "url": "https://www.csa.gov.sg/alerts-and-advisories/alerts/rss.xml",
+  "poll_minutes": 30,
+  "products": [
+    {
+      "pattern": "\\bCVE-\\d{4}-\\d{4,}\\) (?:in|affecting) [^.]{0,105}\\bSmarterMail\\b",
+      "vendor": "SmarterTools",
+      "product": "SmarterMail"
+    },
+    {
+      "pattern": "\\bCVE-\\d{4}-\\d{4,}\\) (?:in|affecting) [^.]{0,105}\\bOneView\\b",
+      "vendor": "HPE",
+      "product": "OneView"
+    },
+    {
+      "pattern": "\\bCVE-\\d{4}-\\d{4,}\\) (?:in|affecting) [^.]{0,105}\\bJuniper Session Smart Conductor\\b",
+      "vendor": "Juniper Networks",
+      "product": "Session Smart Conductor"
+    }
+  ],
+  "title_pattern": "\\b(?:SmarterTools|SmarterMail|Hewlett Packard Enterprise OneView|HPE OneView|Juniper Session Smart)\\b",
+  "article_selector": "main",
+  "article_trailing_slash": true,
+  "max_articles": 8,
+  "match_description": true,
+  "issue_pattern": "(?P<id>CVE-\\d{4}-\\d{4,})\\) (?:in|affecting) (?:(?!CVE-)[^.]){1,130}\\. (?:The|This) vulnerability has a Common Vulnerability Scoring System \\(CVSS\\s*v?3\\.1\\) score of \\d+(?:\\.\\d+)? out of 10",
+  "score_pattern": "\\bscore of (\\d+(?:\\.\\d+)?) out of 10"
+}

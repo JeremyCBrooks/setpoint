@@ -1,0 +1,20 @@
+{
+  "$schema": "../../src/schema/source.schema.json",
+  "name": "apache_roller",
+  "for_products": [
+    "Apache Roller"
+  ],
+  "type": "rss",
+  "url": "https://lists.apache.org/api/atom?domain=roller.apache.org&list=user",
+  "poll_minutes": 30,
+  "products": [
+    {
+      "pattern": "^CVE-\\d{4}-\\d{4,}:\\s+Apache Roller\\b",
+      "vendor": "Apache",
+      "product": "Roller"
+    }
+  ],
+  "title_pattern": "^CVE-\\d{4}-\\d{4,}:\\s+Apache Roller\\b",
+  "cve_scope": "headline",
+  "score_pattern": "^Severity:\\s+\\w+\\s+CVSS\\s+\\d+(?:\\.\\d+)?:\\s*(\\d+(?:\\.\\d+)?)\\b"
+}

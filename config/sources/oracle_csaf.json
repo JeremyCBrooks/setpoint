@@ -1,0 +1,18 @@
+{
+  "$schema": "../../src/schema/source.schema.json",
+  "name": "oracle_csaf",
+  "for_products": [
+    "Oracle WebLogic / E-Business Suite",
+    "Oracle PeopleSoft"
+  ],
+  "type": "csaf",
+  "url": "https://www.oracle.com/security-alerts/",
+  "index_format": "html",
+  "document_pattern": "href=\"/security-alerts/(?:alert-)?(?P<id>(?:cpu|cspu)[a-z]{3}\\d{4}|CVE-\\d{4}-\\d+)\\.html\"[^>]*>[^<]+</a></td>\\s*<td>Rev [^,]+,\\s*(?P<date>\\d{1,2} [a-z]+ \\d{4})",
+  "document_template": "https://www.oracle.com/a/tech/docs/security-alerts/{id}csaf.json",
+  "poll_minutes": 30,
+  "max_pages": 55,
+  "pause_seconds": 0.3,
+  "lowercase_id": true,
+  "date_format": "%d %B %Y"
+}

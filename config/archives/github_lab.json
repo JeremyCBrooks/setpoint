@@ -1,0 +1,14 @@
+{
+  "$schema": "../../src/schema/source.schema.json",
+  "name": "github_lab",
+  "type": "html",
+  "url": "https://securitylab.github.com/advisories/",
+  "selectors": {
+    "item": "div.disclosure-year-item",
+    "title": "h4",
+    "date": "a.post-date",
+    "link": "a.post-date"
+  },
+  "cve_scope": "document",
+  "issue_links": true
+}

@@ -1,0 +1,38 @@
+{
+  "run": "*",
+  "products_path": "../../config/products.json",
+  "rules_path": "../../config/rules.json",
+  "sources_dir": "../../config/sources",
+  "include_default_sources": false,
+  "sources": {
+    "circl_kev": {
+      "type": "catalog",
+      "replay_from_recorded": true
+    },
+    "cisa": {
+      "type": "cisa",
+      "url": "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json"
+    },
+    "euvd": {
+      "type": "euvd"
+    },
+    "php_advisories": {
+      "type": "github_advisories"
+    },
+    "cert_eu": {
+      "type": "rss",
+      "url": "https://cert.europa.eu/publications/security-advisories-rss",
+      "enabled": false,
+      "products": []
+    },
+    "fortinet_advisories": {
+      "type": "rss",
+      "url": "https://filestore.fortinet.com/fortiguard/rss/ir.xml",
+      "enabled": false,
+      "products": []
+    },
+    "msrc": {
+      "type": "cvrf"
+    }
+  }
+}

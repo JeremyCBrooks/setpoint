@@ -1,0 +1,13 @@
+{
+  "$schema": "../../src/schema/source.schema.json",
+  "name": "marimo_advisories",
+  "for_products": [
+    "Marimo"
+  ],
+  "type": "github_advisories",
+  "url": "https://api.github.com/repos/marimo-team/marimo/security-advisories",
+  "vendor": "marimo-team",
+  "product": "marimo",
+  "poll_minutes": 30,
+  "max_pages": 5
+}

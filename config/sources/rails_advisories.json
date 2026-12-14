@@ -1,0 +1,12 @@
+{
+  "$schema": "../../src/schema/source.schema.json",
+  "name": "rails_advisories",
+  "poll_minutes": 15,
+  "type": "github_advisories",
+  "for_products": [
+    "Rails"
+  ],
+  "vendor": "rails",
+  "product": "rails",
+  "url": "https://api.github.com/repos/rails/rails/security-advisories"
+}

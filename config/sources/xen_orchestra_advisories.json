@@ -1,0 +1,13 @@
+{
+  "$schema": "../../src/schema/source.schema.json",
+  "name": "xen_orchestra_advisories",
+  "for_products": [
+    "Xen Orchestra"
+  ],
+  "type": "github_advisories",
+  "url": "https://api.github.com/repos/vatesfr/xen-orchestra/security-advisories",
+  "vendor": "vatesfr",
+  "product": "xen-orchestra",
+  "poll_minutes": 30,
+  "max_pages": 5
+}

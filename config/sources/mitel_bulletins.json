@@ -1,0 +1,28 @@
+{
+  "$schema": "../../src/schema/source.schema.json",
+  "name": "mitel_bulletins",
+  "type": "html",
+  "for_products": [
+    "Mitel"
+  ],
+  "url": "https://www.mitel.com/support/security-advisories",
+  "poll_minutes": 30,
+  "products": [
+    {
+      "pattern": "MiCollab",
+      "vendor": "Mitel",
+      "product": "MiCollab"
+    }
+  ],
+  "title_pattern": "MiCollab",
+  "selectors": {
+    "item": "tr",
+    "link": "a",
+    "title": "a",
+    "date": "time"
+  },
+  "article_selector": "#main",
+  "max_articles": 10,
+  "issue_pattern": "(?P<id>CVE-\\d{4}-\\d{4,})(?:\\s*\\(MTLVULN-\\d+\\)\\s*\\w+\\s*/\\s*\\d+(?:\\.\\d+)?\\s+AV:)?",
+  "score_pattern": "/\\s*(\\d+(?:\\.\\d+)?)\\s+AV:"
+}

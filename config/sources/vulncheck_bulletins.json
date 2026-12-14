@@ -1,0 +1,44 @@
+{
+  "$schema": "../../src/schema/source.schema.json",
+  "name": "vulncheck_bulletins",
+  "for_products": [
+    "SmarterTools SmarterMail",
+    "Rejetto HTTP File Server",
+    "cPanel / WHM",
+    "Mirasvit Cache Warmer"
+  ],
+  "type": "html",
+  "url": "https://www.vulncheck.com/advisories",
+  "poll_minutes": 30,
+  "products": [
+    {
+      "pattern": "^SmarterTools SmarterMail\\b",
+      "vendor": "SmarterTools",
+      "product": "SmarterMail"
+    },
+    {
+      "pattern": "^Rejetto (?:HFS|HTTP File Server)\\b",
+      "vendor": "Rejetto",
+      "product": "HFS"
+    },
+    {
+      "pattern": "^(?:WebPros )?cPanel\\b",
+      "vendor": "WebPros",
+      "product": "cPanel"
+    },
+    {
+      "pattern": "^Mirasvit Cache Warmer\\b",
+      "vendor": "Mirasvit",
+      "product": "Cache Warmer"
+    }
+  ],
+  "selectors": {
+    "item": "a.p-6",
+    "title": "p.font-semibold",
+    "link": "a",
+    "ids": "span",
+    "date": "time",
+    "severity": "div.uppercase"
+  },
+  "cve_scope": "explicit"
+}

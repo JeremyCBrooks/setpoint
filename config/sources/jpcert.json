@@ -1,0 +1,13 @@
+{
+  "$schema": "../../src/schema/source.schema.json",
+  "name": "jpcert",
+  "type": "rss",
+  "category": "coordinator",
+  "enabled": true,
+  "url": "https://jvn.jp/en/rss/jvn.rdf",
+  "poll_minutes": 30,
+  "issue_links": true,
+  "cve_scope": "headline",
+  "products_from": "cert_eu",
+  "id_pattern": "JVN(?:VU)?\\d+"
+}

@@ -1,0 +1,435 @@
+{
+  "$schema": "../src/schema/rules.schema.json",
+  "_help": {
+    "scope": "Rules normally require a confirmed product. scope uncertain only evaluates the optional possible condition when there is no exact match.",
+    "evidence_groups": "Count related catalogs once for corroboration. Sources stay individually visible. Treat possible redistributions conservatively.",
+    "overview": "This file defines alert policy. products.json supplies the catalog, and stack.json selects products and can override them. Check edits from the project root with uv run src/setpoint.py --check.",
+    "how_it_works": "For each matching product, enabled rules with the corresponding scope evaluate evidence left after ignores. With escalate_only enabled, the most urgent matching tier wins. First-run policy and delivery history determine whether a new alert goes out.",
+    "conditions": "A condition is either a test {field, op, value} or a group: {\"all\": [...]}, {\"any\": [...]}, {\"not\": {...}}. Groups nest to any depth.",
+    "ops": {
+      "==, !=": "equal / not equal (text compares ignoring case)",
+      ">, >=, <, <=": "number comparison; false when the fact is missing",
+      "matches": "regular expression, ignoring case. value may be a list (any one matching is enough)",
+      "contains": "list fact includes the value, or text fact includes the text",
+      "in": "fact is one of the listed values",
+      "exists": "value true = fact is present; false = fact is missing",
+      "within_days": "date is at most N days old relative to the decision clock. Catch-up after a pause is bounded by max_catch_up_days",
+      "older_than_days": "date fact is more than N days old"
+    },
+    "fields": {
+      "id": "CVE ID, or another advisory ID when there is no CVE",
+      "has_cve": "true when the ID is a CVE",
+      "title, description": "advisory text",
+      "text": "title, description and every affected vendor/product name joined together, for keyword tests",
+      "vendor, product": "the affected vendor/product pair being tested",
+      "sources": "All reporting sources, including configured RSS, JSON and HTML feeds.",
+      "advisory_text": "The title and body of the bulletin being tested, paired with its own source and date.",
+      "advisory_id_basis": "Where this issue was identified. headline includes the primary URL, explicit uses designated identifiers, publisher_id uses a unique bulletin association, permalink identifies an unnumbered article, sentence requires one distinct CVE in a body sentence, and body is an incidental or unverified mention.",
+      "advisory_category": "Source category configured on this publication, such as research.",
+      "advisory_signals": "Names of configured text patterns found on this bulletin. A textual claim does not establish exploitation.",
+      "advisory_source": "Source of this advisory or assessment, evaluated with its own advised_at.",
+      "verified_at": "Time of resolving a previously uncertain product match",
+      "advised_at": "Date of the advisory. An advisory alone does not establish active exploitation.",
+      "published, updated": "dates",
+      "cvss": "Base score (0-10). Rules test each source assessment with its own severity and vector. Highest passing score wins.",
+      "confidentiality_impact, integrity_impact, availability_impact": "CVSS v3 impact ratings, each high, low or none. Missing values do not establish high impact.",
+    "reported_packages": "Package labels published for this ID, qualified by the repository feed name as source:package.",
+    "assessment_source": "Name of the source that supplied this rating and publication date.",
+    "assessment_description": "Description from the same record as the score and vector being tested.",
+    "severity": "text rating when a source gives one: critical, high, medium, low",
+      "epss": "predicted chance of exploitation, 0 to 1",
+      "exploited": "true when any source reports attacks in the wild",
+      "exploited_sources": "list of who says so: cisa-kev, enisa-cnw-kev, shadowserver, previdian, euvd, microsoft, ...",
+      "exploited_source_count": "number of distinct origins after grouping related catalogs with evidence_groups",
+      "exploited_at": "date of the latest exploitation evidence (some catalogs refresh this daily for old flaws)",
+      "exploited_first_at": "earliest date a catalog is known to have listed it as exploited",
+      "exploited_listed_at": "latest known listing start across catalogs. Baselines use claimed dates when available. Additions to a tracked complete catalog use local observation time. Partial listings may rely on claimed dates for unfamiliar flaws",
+      "cvss_changed_at": "when the tool saw the score of a flaw it already knew appear or change; empty for a flaw seen for the first time",
+      "first_seen_at": "when the tool first saw this flaw at all (only for flaws that affect your products)",
+      "in_cisa_kev": "true when CISA's catalog lists it",
+      "ransomware": "true when CISA records known ransomware use",
+      "publicly_disclosed": "true when Microsoft says details were public before the fix",
+      "attack_vector": "how the flaw is reached: network, adjacent, local or physical",
+      "privileges_required": "login needed by the attacker: none, low or high",
+      "user_interaction": "whether a user must do something: none, required, passive or active",
+      "stack.name, stack.tags": "the matched product name and tags, available to rules and ignore entries"
+    },
+    "why": "Text shown in the alert. {field} is replaced with that fact's value."
+  },
+
+  "evidence_groups": {"previdian": "cisa-kev", "euvd": "cisa-kev", "cisa-ssvc": "cisa-kev"},
+  "escalate_only": true,
+  "_escalate_only": "true = a flaw alerts once, and again only if a later rule puts it in a more urgent tier. false = it alerts once per tier.",
+
+  "ignore": [
+    {
+      "name": "Example: a flaw you have accepted or mitigated another way",
+      "enabled": false,
+      "when": { "field": "id", "op": "in", "value": ["CVE-0000-00000"] }
+    }
+  ],
+  "_ignore": "Evidence matching an enabled ignore entry is set aside, whatever the rules say. An entry on a fact of the whole flaw or product (id, stack.name) silences it. An entry on one rating or one bulletin (cvss, assessment_source, advisory_source) removes only that rating or bulletin, and the rules still see the others. Same condition language as rules.",
+
+  "_tiers": "rank: lower is more urgent. first_run: on the very first run the tool takes a baseline; 'send' announces this tier's existing alerts, 'record' notes them as known without sending. chat_group_size groups same-day CVEs with the same products and rules in chat only. A matching rule with send_on_first_run true sends its tier even during baseline.",
+  "tiers": {
+    "act_now": {
+      "rank": 1,
+      "first_run": "send",
+      "label": "ACT NOW: exploited in the wild",
+      "count_word": "exploited",
+      "subject_prefix": "[ACT NOW] ",
+      "email_colour": "#c62828",
+      "teams_colour": "Attention",
+      "slack_icon": ":rotating_light:"
+    },
+    "verify": {
+      "rank": 2,
+      "first_run": "send",
+      "label": "VERIFY: exploited, product uncertain",
+      "count_word": "to verify",
+      "subject_prefix": "[VERIFY] ",
+      "email_colour": "#835300",
+      "teams_colour": "Warning",
+      "slack_icon": ":mag:"
+    },
+    "patch_soon": {
+      "chat_group_size": 8,
+      "rank": 3,
+      "first_run": "record",
+      "label": "PATCH SOON: priority review",
+      "count_word": "priority",
+      "subject_prefix": "",
+      "email_colour": "#b26a00",
+      "teams_colour": "Warning",
+      "slack_icon": ":warning:"
+    }
+  },
+
+  "rules": [
+    {
+      "name": "Incident report attributes exploitation to an edge-device CVE",
+      "tier": "patch_soon",
+      "send_on_first_run": true,
+      "when": { "all": [
+        { "field": "advisory_category", "op": "==", "value": "incident" },
+        { "field": "advisory_id_basis", "op": "==", "value": "sentence" },
+        { "field": "stack.tags", "op": "contains", "value": "edge-device" },
+        { "field": "advised_at", "op": "within_days", "value": 7 },
+        { "field": "advisory_text", "op": "matches", "value": "\\b(?:attackers|threat actors) exploited (?:another vulnerability,? )?CVE-\\d{4}-\\d{4,},? (?:via|in|on)\\b" },
+        { "not": { "field": "advisory_text", "op": "matches", "value": "\\b(?:no evidence|no indication|unlikely|unconfirmed|hypothetical|simulation|not confirmed|whether|exercise)\\b" } }
+      ] },
+      "why": "{advisory_source} describes exploitation of {id} in an incident report. Review applicability to {stack.name}."
+    },
+    {
+      "name": "High-impact exposure on an internet-facing edge device",
+      "tier": "patch_soon",
+      "send_on_first_run": true,
+      "when": { "all": [
+        { "field": "stack.tags", "op": "contains", "value": "edge-device" },
+        { "field": "stack.tags", "op": "contains", "value": "internet-facing" },
+        { "not": { "any": [
+          { "field": "stack.tags", "op": "contains", "value": "auto-updates" },
+          { "field": "stack.tags", "op": "contains", "value": "cloud-service" }
+        ] } },
+        { "field": "has_cve", "op": "==", "value": true },
+        { "field": "published", "op": "within_days", "value": 7 },
+        { "field": "attack_vector", "op": "==", "value": "network" },
+        { "field": "privileges_required", "op": "==", "value": "none" },
+        { "field": "user_interaction", "op": "==", "value": "none" },
+        { "any": [
+          { "field": "cvss", "op": ">=", "value": 9 },
+          { "all": [
+            { "field": "cvss", "op": ">=", "value": 7 },
+            { "field": "confidentiality_impact", "op": "==", "value": "high" },
+            { "field": "integrity_impact", "op": "==", "value": "high" },
+            { "field": "availability_impact", "op": "==", "value": "high" },
+            { "field": "assessment_description", "op": "matches", "value": "\\b(?:allows?|enables?)\\b[^.]{0,100}\\bexecute (?:unauthorized|arbitrary) (?:code|commands?)\\b" }
+          ] },
+          { "field": "assessment_description", "op": "matches", "value": "\\bbypass (?:the |a )?(?:patch|fix)\\b[^.]{0,150}\\bpersiste(?:nce|ncy)\\b[^.]{0,100}\\b(?:post[- ]exploit|in the wild)\\b" }
+        ] }
+      ] },
+      "why": "Recent network vulnerability on {stack.name} (CVSS {cvss}). Review the vendor advisory for prerequisites and affected versions."
+    },
+    {
+      "name": "Vendor reports authentication abuse on an edge device",
+      "tier": "patch_soon",
+      "send_on_first_run": true,
+      "when": { "all": [
+        { "field": "advisory_source", "op": "==", "value": "fortinet_psirt_blog" },
+        { "field": "advisory_id_basis", "op": "==", "value": "permalink" },
+        { "field": "stack.tags", "op": "contains", "value": "edge-device" },
+        { "field": "advised_at", "op": "within_days", "value": 7 },
+        { "field": "title", "op": "matches", "value": "\\b(?:single sign[- ]on|SSO|authentication|login) abuse (?:on|in|affecting)\\b" }
+      ] },
+      "why": "Vendor reports authentication abuse on {stack.name}. Review the incident notice. No specific CVE confirmed by this item."
+    },
+    {
+      "name": "Exploited, product uncertain",
+      "enabled": true,
+      "scope": "uncertain",
+      "tier": "verify",
+      "when": { "all": [
+        { "field": "exploited", "op": "==", "value": true },
+        { "field": "exploited_listed_at", "op": "within_days", "value": 14 }
+      ] },
+      "why": "{exploited_sources} reports exploitation for {vendor} {product}. Check the vendor advisory for {stack.name} and your installed version."
+    },
+    {
+      "name": "Security release or priority vendor notice",
+      "enabled": true,
+      "tier": "patch_soon",
+      "when": { "all": [
+        { "field": "advised_at", "op": "within_days", "value": 14 },
+        { "any": [
+          { "all": [
+            { "field": "advisory_source", "op": "==", "value": "vmware_notices" },
+            { "field": "has_cve", "op": "==", "value": true },
+            { "field": "advisory_signals", "op": "contains", "value": "vcenter_network_impact" }
+          ] },
+          { "all": [
+            { "field": "advisory_source", "op": "==", "value": "ptc_advisories" },
+            { "field": "has_cve", "op": "==", "value": true },
+            { "field": "advisory_signals", "op": "contains", "value": "rce" }
+          ] },
+          { "all": [
+            { "field": "advisory_source", "op": "==", "value": "gtig_remote_access" },
+            { "field": "has_cve", "op": "==", "value": true },
+            { "field": "advisory_signals", "op": "contains", "value": "observed_exploitation" },
+            { "not": { "any": [
+              { "field": "stack.tags", "op": "contains", "value": "cloud-service" },
+              { "field": "stack.tags", "op": "contains", "value": "auto-updates" }
+            ] } }
+          ] },
+          { "all": [
+            { "field": "advisory_source", "op": "in", "value": ["ahsay_bulletins", "ivanti_updates", "litespeed_bulletins"] },
+            { "field": "has_cve", "op": "==", "value": true },
+            { "field": "advisory_signals", "op": "contains", "value": "urgent" }
+          ] },
+          { "all": [
+            { "field": "advisory_source", "op": "in", "value": ["drupal_releases", "teamcity_releases"] },
+            { "field": "advisory_signals", "op": "contains", "value": "critical" }
+          ] },
+          { "all": [
+            { "field": "advisory_source", "op": "==", "value": "wordpress_security" },
+            { "field": "title", "op": "matches", "value": "^WordPress \\d|Critical PHP Security Release" }
+          ] },
+          { "all": [
+            { "field": "advisory_source", "op": "==", "value": "cisco_advisories" },
+            { "field": "title", "op": "matches", "value": "\\bCisco (?:AnyConnect|Secure Client)\\b" },
+            { "field": "advisory_text", "op": "matches", "value": "Security Impact Rating:\\s*(?:High|Critical)\\b" }
+          ] },
+          { "all": [
+            { "field": "advisory_source", "op": "in", "value": ["cert_eu", "cert_fr"] },
+            { "field": "title", "op": "matches", "value": "critical|critique" }
+          ] }
+        ] }
+      ] },
+      "why": "{advisory_source} published a security notice on {advised_at}. Check affected versions and update guidance for {stack.name}."
+    },
+    {
+      "name": "Windows: exploited in the wild",
+      "enabled": true,
+      "tier": "act_now",
+      "note": "Windows has its own rule so it can be tuned separately (for example: require two sources, or a different tier). The general rule below skips Windows.",
+      "when": { "all": [
+        { "field": "stack.name", "op": "==", "value": "Windows" },
+        { "field": "exploited", "op": "==", "value": true },
+        { "field": "exploited_listed_at", "op": "within_days", "value": 14 }
+      ] },
+      "why": "Listed as exploited by: {exploited_sources}. Newest listing {exploited_listed_at}; first listed {exploited_first_at}"
+    },
+    {
+      "name": "Exploited in the wild",
+      "enabled": true,
+      "tier": "act_now",
+      "when": { "all": [
+        { "not": { "field": "stack.name", "op": "==", "value": "Windows" } },
+        { "field": "exploited", "op": "==", "value": true },
+        { "any": [
+          { "field": "exploited_listed_at", "op": "within_days", "value": 14 },
+          { "field": "verified_at", "op": "within_days", "value": 14 }
+        ] }
+      ] },
+      "why": "Listed as exploited by: {exploited_sources}. Newest listing {exploited_listed_at}; first listed {exploited_first_at}"
+    },
+    {
+      "name": "High severity from a selected project",
+      "enabled": true,
+      "tier": "patch_soon",
+      "when": {
+        "all": [
+          {
+            "field": "stack.tags",
+            "op": "contains",
+            "value": "vendor-high"
+          },
+          {
+            "field": "assessment_source",
+            "op": "in",
+            "value": [
+              "astro_advisories",
+              "django_releases",
+              "laravel_advisories",
+              "nextjs_advisories",
+              "node_releases",
+              "rails_advisories",
+              "redis_advisories",
+              "vite_advisories"
+            ]
+          },
+          {
+            "field": "severity",
+            "op": "==",
+            "value": "high"
+          },
+          {
+            "field": "published",
+            "op": "within_days",
+            "value": 14
+          }
+        ]
+      },
+      "why": "{assessment_source} rated this issue High for {stack.name} on {published}."
+    },
+    {
+      "name": "Critical disclosure",
+      "enabled": true,
+      "tier": "patch_soon",
+      "when": { "all": [
+        { "any": [
+          { "field": "cvss", "op": ">=", "value": 9.0 },
+          { "field": "severity", "op": "==", "value": "critical" }
+        ] },
+        { "any": [
+          { "field": "published", "op": "within_days", "value": 14 },
+          { "field": "cvss_changed_at", "op": "within_days", "value": 14 }
+        ] },
+        { "not": { "any": [
+          { "field": "stack.tags", "op": "contains", "value": "cloud-service" },
+          { "field": "stack.tags", "op": "contains", "value": "auto-updates" }
+        ] } }
+      ] },
+      "why": "New critical flaw (CVSS {cvss}), published {published}"
+    },
+
+    {
+      "name": "Remote, no login, on an internet-facing product",
+      "enabled": true,
+      "tier": "patch_soon",
+      "when": { "all": [
+        { "field": "stack.tags", "op": "contains", "value": "internet-facing" },
+        { "field": "attack_vector", "op": "==", "value": "network" },
+        { "field": "privileges_required", "op": "==", "value": "none" },
+        { "field": "user_interaction", "op": "==", "value": "none" },
+        { "field": "cvss", "op": ">=", "value": 7.5 },
+        { "any": [
+          { "field": "published", "op": "within_days", "value": 14 },
+          { "field": "cvss_changed_at", "op": "within_days", "value": 14 }
+        ] },
+        { "not": { "any": [
+          { "field": "stack.tags", "op": "contains", "value": "cloud-service" },
+          { "field": "stack.tags", "op": "contains", "value": "auto-updates" }
+        ] } }
+      ] },
+      "why": "Reachable over the network with no login on {stack.name} (CVSS {cvss}), published {published}"
+    },
+
+    {
+      "name": "High-impact research disclosure",
+      "enabled": true,
+      "tier": "patch_soon",
+      "when": {
+        "all": [
+          {
+            "field": "advisory_category",
+            "op": "==",
+            "value": "research"
+          },
+          {
+            "field": "advisory_id_basis",
+            "op": "in",
+            "value": [
+              "headline",
+              "explicit",
+              "publisher_id",
+              "permalink"
+            ]
+          },
+          {
+            "field": "advised_at",
+            "op": "within_days",
+            "value": 14
+          },
+          {
+            "field": "title",
+            "op": "matches",
+            "value": "\\b(?:remote code execution|unauthenticated (?:access|code execution)|pre[- ]?auth(?:entication)?|RCE|authentication bypass|auth bypass|critical vulnerabilit(?:y|ies)|actively exploited|0day|zero[- ]day)\\b"
+          },
+          {
+            "not": {
+              "any": [
+                {
+                  "field": "stack.tags",
+                  "op": "contains",
+                  "value": "cloud-service"
+                },
+                {
+                  "field": "stack.tags",
+                  "op": "contains",
+                  "value": "auto-updates"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "why": "{advisory_source} published a high-impact research report on {advised_at}. Check affected versions and remediation for {stack.name}."
+    },
+    {
+      "name": "Early warning from Zero Wire",
+      "enabled": true,
+      "tier": "patch_soon",
+      "when": { "all": [
+        { "field": "advisory_source", "op": "==", "value": "zero_wire" },
+        { "field": "advised_at", "op": "within_days", "value": 14 },
+        { "not": { "any": [
+          { "field": "stack.tags", "op": "contains", "value": "cloud-service" },
+          { "field": "stack.tags", "op": "contains", "value": "auto-updates" }
+        ] } }
+      ] },
+      "why": "Cloudflare Zero Wire advisory for {stack.name} dated {advised_at}. Check applicability."
+    },
+    {
+      "name": "Example: public details and high severity",
+      "enabled": false,
+      "tier": "patch_soon",
+      "when": { "all": [
+        { "field": "publicly_disclosed", "op": "==", "value": true },
+        { "field": "cvss", "op": ">=", "value": 7.5 },
+        { "field": "published", "op": "within_days", "value": 14 }
+      ] },
+      "why": "Details were public before the fix (CVSS {cvss})"
+    },
+    {
+      "name": "Example: likely to be exploited soon",
+      "enabled": false,
+      "tier": "patch_soon",
+      "when": { "all": [
+        { "field": "epss", "op": ">=", "value": 0.5 },
+        { "field": "cvss", "op": ">=", "value": 7.0 },
+        { "field": "published", "op": "within_days", "value": 30 }
+      ] },
+      "why": "High predicted chance of exploitation (EPSS {epss}, CVSS {cvss})"
+    },
+    {
+      "name": "Example: exploited, but only when two sources agree",
+      "enabled": false,
+      "tier": "act_now",
+      "when": { "all": [
+        { "field": "exploited_source_count", "op": ">=", "value": 2 },
+        { "field": "exploited_listed_at", "op": "within_days", "value": 14 }
+      ] },
+      "why": "Exploitation confirmed by {exploited_source_count} sources: {exploited_sources}"
+    }
+  ]
+}

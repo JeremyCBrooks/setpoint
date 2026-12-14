@@ -1,0 +1,12 @@
+[project]
+name = "setpoint"
+version = "0.1.0"
+description = "A patch-priority alarm: alerts only when an issue affects your stack and your rules say it needs attention."
+readme = "README.md"
+requires-python = ">=3.13"
+# The shipped scripts use the standard library only. Keep this list empty.
+dependencies = []
+
+[tool.uv]
+# The scripts in src/ are run directly; nothing is built or installed.
+package = false

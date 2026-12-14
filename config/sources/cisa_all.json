@@ -1,0 +1,12 @@
+{
+  "$schema": "../../src/schema/source.schema.json",
+  "name": "cisa_all",
+  "type": "rss",
+  "url": "https://www.cisa.gov/cybersecurity-advisories/all.xml",
+  "enabled": false,
+  "poll_minutes": 60,
+  "category": "trial",
+  "products_from": "cert_eu",
+  "min_records": 1,
+  "cve_scope": "document"
+}

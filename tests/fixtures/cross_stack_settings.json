@@ -1,0 +1,88 @@
+{
+  "products_path": "products.json",
+  "rules_path": "rules.json",
+  "include_default_sources": false,
+  "run": [
+    "React / Next.js",
+    "Node.js",
+    "Django",
+    "Astro",
+    "Redis",
+    "Laravel",
+    "Rails",
+    "Vite"
+  ],
+  "sources": {
+    "euvd": {
+      "type": "euvd"
+    },
+    "astro_advisories": {
+      "type": "github_advisories",
+      "vendor": "withastro",
+      "product": "astro",
+      "url": "https://api.github.com/repos/withastro/astro/security-advisories"
+    },
+    "django_releases": {
+      "type": "rss",
+      "url": "https://www.djangoproject.com/rss/weblog/",
+      "issue_pattern": "(?P<id>CVE-\\d{4}-\\d{4,}):(?:(?!CVE-\\d{4}-\\d{4,}:).){0,8000}?severity\\s+[\"\\u201c](?P<severity>[a-z]+)[\"\\u201d]",
+      "products": [
+        {
+          "pattern": "Django security releases",
+          "vendor": "djangoproject",
+          "product": "Django"
+        }
+      ],
+      "title_pattern": "Django security releases"
+    },
+    "laravel_advisories": {
+      "type": "github_advisories",
+      "vendor": "laravel",
+      "product": "framework",
+      "url": "https://api.github.com/repos/laravel/framework/security-advisories"
+    },
+    "nextjs_advisories": {
+      "type": "github_advisories",
+      "vendor": "vercel",
+      "product": "next.js",
+      "url": "https://api.github.com/repos/vercel/next.js/security-advisories"
+    },
+    "node_releases": {
+      "type": "rss",
+      "url": "https://nodejs.org/en/feed/vulnerability.xml",
+      "article_selector": "main",
+      "max_articles": 12,
+      "issue_pattern": "\\((?P<id>CVE-\\d{4}-\\d{4,})\\)\\s*[-\\u2013]\\s*\\((?P<severity>[a-z]+)\\)",
+      "products": [
+        {
+          "pattern": "security releases",
+          "vendor": "nodejs",
+          "product": "Node"
+        }
+      ],
+      "title_pattern": "security releases"
+    },
+    "rails_advisories": {
+      "type": "github_advisories",
+      "vendor": "rails",
+      "product": "rails",
+      "url": "https://api.github.com/repos/rails/rails/security-advisories"
+    },
+    "redis_advisories": {
+      "type": "github_advisories",
+      "vendor": "Redis",
+      "product": "Redis",
+      "url": "https://api.github.com/repos/redis/redis/security-advisories"
+    },
+    "vite_advisories": {
+      "type": "github_advisories",
+      "vendor": "vitejs",
+      "product": "vite",
+      "url": "https://api.github.com/repos/vitejs/vite/security-advisories"
+    },
+    "cisa": {
+      "type": "cisa",
+      "url": "https://example.org/kev"
+    }
+  }
+}

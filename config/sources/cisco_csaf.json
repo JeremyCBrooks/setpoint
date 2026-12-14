@@ -1,0 +1,18 @@
+{
+  "$schema": "../../src/schema/source.schema.json",
+  "name": "cisco_csaf",
+  "for_products": [
+    "Cisco (other products)",
+    "Cisco AnyConnect / Secure Client",
+    "Cisco ASA / Firepower",
+    "Cisco IOS / IOS XE"
+  ],
+  "type": "csaf",
+  "url": "https://sec.cloudapps.cisco.com/security/center/psirtrss20/CiscoSecurityAdvisory.xml",
+  "index_format": "rss",
+  "document_pattern": "/CiscoSecurityAdvisory/(?P<id>cisco-sa-[A-Za-z0-9_-]+)",
+  "document_template": "https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/{id}/csaf/{id}.json",
+  "poll_minutes": 30,
+  "max_pages": 55,
+  "pause_seconds": 0.3
+}

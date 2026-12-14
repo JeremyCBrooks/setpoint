@@ -1,0 +1,427 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://setpoint.local/schema/rules.schema.json",
+  "title": "Setpoint rules",
+  "description": "Tiers, alert rules and ignore entries. Run uv run src/setpoint.py --check from the project root.",
+  "type": "object",
+  "required": [
+    "tiers",
+    "rules"
+  ],
+  "additionalProperties": false,
+  "patternProperties": {
+    "^_": {
+      "type": [
+        "string",
+        "array",
+        "object"
+      ],
+      "description": "Free-form help text; ignored by the program."
+    }
+  },
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "escalate_only": {
+      "type": "boolean",
+      "default": true,
+      "description": "true: a flaw alerts once, and again only when a rule puts it in a more urgent tier. false: once per tier."
+    },
+    "tiers": {
+      "type": "object",
+      "minProperties": 1,
+      "description": "Urgency levels, keyed by an id that rules refer to.",
+      "additionalProperties": {
+        "$ref": "#/$defs/tier"
+      }
+    },
+    "rules": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/rule"
+      }
+    },
+    "ignore": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/ignore"
+      },
+      "description": "Evidence matching an enabled entry is set aside before the rules run. A product with no evidence left never alerts."
+    },
+    "evidence_groups": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string",
+        "minLength": 1
+      }
+    }
+  },
+  "$defs": {
+    "tier": {
+      "type": "object",
+      "required": [
+        "rank",
+        "label"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "rank": {
+          "type": "number",
+          "description": "Lower = more urgent."
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Shown at the start of each alert."
+        },
+        "count_word": {
+          "type": "string",
+          "description": "Word used in the headline count, e.g. 'exploited'."
+        },
+        "subject_prefix": {
+          "type": "string",
+          "description": "Put in front of the email subject / message headline when this is the most urgent tier present."
+        },
+        "email_colour": {
+          "type": "string",
+          "description": "CSS colour for the label in email."
+        },
+        "teams_colour": {
+          "enum": [
+            "Default",
+            "Dark",
+            "Light",
+            "Accent",
+            "Good",
+            "Warning",
+            "Attention"
+          ]
+        },
+        "slack_icon": {
+          "type": "string",
+          "description": "Slack emoji code, e.g. :warning:"
+        },
+        "chat_group_size": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 1,
+          "description": "Maximum CVEs in one chat row for the same tier, date, products and rules. One preserves full individual detail."
+        },
+        "first_run": {
+          "enum": [
+            "send",
+            "record"
+          ],
+          "default": "send",
+          "description": "On the very first run: 'send' announces this tier's existing alerts; 'record' notes them as known without sending."
+        }
+      }
+    },
+    "rule": {
+      "type": "object",
+      "required": [
+        "name",
+        "tier",
+        "when"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "enabled": {
+          "type": "boolean",
+          "default": true
+        },
+        "send_on_first_run": {
+          "type": "boolean",
+          "default": false,
+            "description": "Announce a matching alert even if its tier normally records the baseline silently. This also applies when resuming an interrupted first run."
+        },
+        "tier": {
+          "type": "string",
+          "description": "Must be one of the ids under tiers."
+        },
+        "when": {
+          "$ref": "#/$defs/condition",
+          "description": "Tested for each product the flaw affects. Passing raises an alert at this rule's tier."
+        },
+        "why": {
+          "type": "string",
+          "description": "Text shown in the alert. {field} is replaced by that fact's value, e.g. {cvss} or {stack.name}."
+        },
+        "note": {
+          "type": "string"
+        },
+        "scope": {
+          "enum": [
+            "confirmed",
+            "uncertain"
+          ]
+        }
+      }
+    },
+    "ignore": {
+      "type": "object",
+      "required": [
+        "when"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "enabled": {
+          "type": "boolean",
+          "default": true
+        },
+        "when": {
+          "$ref": "#/$defs/condition"
+        },
+        "note": {
+          "type": "string"
+        }
+      }
+    },
+    "condition": {
+      "description": "Either one test {field, op, value} or a group: all / any / not. Groups nest to any depth.",
+      "oneOf": [
+        {
+          "$ref": "#/$defs/test"
+        },
+        {
+          "$ref": "#/$defs/all"
+        },
+        {
+          "$ref": "#/$defs/any"
+        },
+        {
+          "$ref": "#/$defs/not"
+        }
+      ]
+    },
+    "all": {
+      "type": "object",
+      "required": [
+        "all"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "all": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/condition"
+          },
+          "description": "Every condition in the list must pass."
+        }
+      }
+    },
+    "any": {
+      "type": "object",
+      "required": [
+        "any"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "any": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/condition"
+          },
+          "description": "At least one condition in the list must pass."
+        }
+      }
+    },
+    "not": {
+      "type": "object",
+      "required": [
+        "not"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "not": {
+          "$ref": "#/$defs/condition",
+          "description": "Passes when the inner condition fails."
+        }
+      }
+    },
+    "test": {
+      "type": "object",
+      "required": [
+        "field",
+        "op",
+        "value"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "field": {
+          "enum": [
+            "advised_at",
+            "advisory_source",
+            "confidentiality_impact",
+            "integrity_impact",
+            "availability_impact",
+            "assessment_description",
+            "attack_vector",
+            "cvss",
+            "cvss_changed_at",
+            "description",
+            "epss",
+            "exploited",
+            "exploited_at",
+            "exploited_first_at",
+            "exploited_listed_at",
+            "exploited_source_count",
+            "exploited_sources",
+            "first_seen_at",
+            "has_cve",
+            "id",
+            "in_cisa_kev",
+            "privileges_required",
+            "product",
+            "publicly_disclosed",
+            "published",
+            "ransomware",
+            "severity",
+            "sources",
+            "stack.name",
+            "stack.tags",
+            "text",
+            "title",
+            "updated",
+            "user_interaction",
+            "vendor",
+            "verified_at",
+            "advisory_text",
+            "advisory_category",
+            "advisory_signals",
+            "advisory_id_basis",
+            "assessment_source",
+            "reported_packages"
+          ],
+          "description": "The fact to test."
+        },
+        "op": {
+          "enum": [
+            "==",
+            "!=",
+            ">",
+            ">=",
+            "<",
+            "<=",
+            "matches",
+            "contains",
+            "in",
+            "exists",
+            "within_days",
+            "older_than_days"
+          ],
+          "description": "How to compare the fact with value."
+        },
+        "value": {
+          "description": "What to compare against. Its type depends on op."
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "op": {
+                "enum": [
+                  ">",
+                  ">=",
+                  "<",
+                  "<=",
+                  "within_days",
+                  "older_than_days"
+                ]
+              }
+            },
+            "required": [
+              "op"
+            ]
+          },
+          "then": {
+            "properties": {
+              "value": {
+                "type": "number"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "op": {
+                "const": "matches"
+              }
+            },
+            "required": [
+              "op"
+            ]
+          },
+          "then": {
+            "properties": {
+              "value": {
+                "oneOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                ],
+                "description": "A regular expression (case-insensitive), or a list where any one may match."
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "op": {
+                "const": "in"
+              }
+            },
+            "required": [
+              "op"
+            ]
+          },
+          "then": {
+            "properties": {
+              "value": {
+                "type": "array"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "op": {
+                "const": "exists"
+              }
+            },
+            "required": [
+              "op"
+            ]
+          },
+          "then": {
+            "properties": {
+              "value": {
+                "type": "boolean"
+              }
+            }
+          }
+        }
+      ]
+    }
+  }
+}

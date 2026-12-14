@@ -1,0 +1,13 @@
+{
+  "$schema": "../../src/schema/source.schema.json",
+  "name": "nx_console_advisories",
+  "for_products": [
+    "Nx Console"
+  ],
+  "type": "github_advisories",
+  "url": "https://api.github.com/repos/nrwl/nx-console/security-advisories",
+  "vendor": "nrwl",
+  "product": "nx-console",
+  "poll_minutes": 30,
+  "max_pages": 5
+}

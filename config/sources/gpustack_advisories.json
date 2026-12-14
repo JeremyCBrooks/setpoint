@@ -1,0 +1,13 @@
+{
+  "$schema": "../../src/schema/source.schema.json",
+  "name": "gpustack_advisories",
+  "for_products": [
+    "GPUStack"
+  ],
+  "type": "github_advisories",
+  "url": "https://api.github.com/repos/gpustack/gpustack/security-advisories",
+  "vendor": "gpustack",
+  "product": "gpustack",
+  "poll_minutes": 30,
+  "max_pages": 5
+}

@@ -1,0 +1,19 @@
+{
+  "$schema": "../../src/schema/source.schema.json",
+  "name": "ncc_group",
+  "type": "html",
+  "category": "research",
+  "enabled": true,
+  "url": "https://www.nccgroup.com/research/research-articles/",
+  "poll_minutes": 30,
+  "issue_links": true,
+  "cve_scope": "headline",
+  "products_from": "cert_eu",
+  "selectors": {
+    "item": "div.c-research",
+    "title": "h3",
+    "date": ".c-research__date",
+    "link": "a.c-lb__link"
+  },
+  "date_format": "%d %b %Y"
+}

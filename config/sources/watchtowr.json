@@ -1,0 +1,25 @@
+{
+  "$schema": "../../src/schema/source.schema.json",
+  "name": "watchtowr",
+  "type": "rss",
+  "category": "research",
+  "enabled": true,
+  "url": "https://labs.watchtowr.com/rss/",
+  "poll_minutes": 30,
+  "issue_links": true,
+  "cve_scope": "headline",
+  "products_from": "cert_eu",
+  "id_pattern": "WT-\\d{4}-\\d+",
+  "products": [
+    {
+      "pattern": "\\bIvanti Sentry\\b",
+      "vendor": "Ivanti",
+      "product": "Sentry"
+    },
+    {
+      "pattern": "^(?=.*\\bF5 BIG-IP\\b)(?:(?!\\bCVE-).)*\\bCVE-\\d{4}-\\d{4,}\\b(?!.*\\bCVE-)",
+      "vendor": "F5",
+      "product": "BIG-IP"
+    }
+  ]
+}

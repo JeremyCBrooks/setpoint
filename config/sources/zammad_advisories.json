@@ -1,0 +1,13 @@
+{
+  "$schema": "../../src/schema/source.schema.json",
+  "name": "zammad_advisories",
+  "for_products": [
+    "Zammad"
+  ],
+  "type": "github_advisories",
+  "url": "https://api.github.com/repos/zammad/zammad/security-advisories",
+  "vendor": "zammad",
+  "product": "zammad",
+  "poll_minutes": 30,
+  "max_pages": 5
+}

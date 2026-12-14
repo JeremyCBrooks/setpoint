@@ -1,0 +1,23 @@
+{
+  "$schema": "../../src/schema/source.schema.json",
+  "name": "teamcity_releases",
+  "for_products": [
+    "JetBrains TeamCity"
+  ],
+  "type": "rss",
+  "poll_minutes": 30,
+  "url": "https://blog.jetbrains.com/teamcity/feed/",
+  "archive_urls": ["https://blog.jetbrains.com/teamcity/category/security/feed/"],
+  "title_pattern": "TeamCity",
+  "products": [
+    {
+      "pattern": "TeamCity",
+      "vendor": "JetBrains",
+      "product": "TeamCity"
+    }
+  ],
+  "cve_scope": "headline",
+  "signals": {
+    "critical": "^Critical Security Issue Affecting TeamCity"
+  }
+}

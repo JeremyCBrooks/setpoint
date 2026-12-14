@@ -1,0 +1,31 @@
+{
+  "$schema": "../../src/schema/source.schema.json",
+  "name": "gtig_remote_access",
+  "for_products": [
+    "BeyondTrust Remote Support / PRA",
+    "Dell RecoverPoint"
+  ],
+  "type": "rss",
+  "url": "https://cloudblog.withgoogle.com/topics/threat-intelligence/rss/",
+  "poll_minutes": 30,
+  "products": [
+    {
+      "pattern": "\\bCVE-\\d{4}-\\d{4,}, impacting BeyondTrust Remote Support\\b",
+      "vendor": "BeyondTrust",
+      "product": "Remote Support"
+    },
+    {
+      "pattern": "\\bDell RecoverPoint for Virtual Machines\\s*, tracked as CVE-\\d{4}-\\d{4,}\\b",
+      "vendor": "Dell",
+      "product": "RecoverPoint for Virtual Machines"
+    }
+  ],
+  "category": "research",
+  "title_pattern": "\\b(?:BeyondTrust|Dell RecoverPoint)\\b",
+  "match_description": true,
+  "issue_pattern": "(?:Dell RecoverPoint for Virtual Machines\\s*, tracked as |(?=CVE-\\d{4}-\\d{4,}, impacting BeyondTrust Remote Support\\b))(?P<id>CVE-\\d{4}-\\d{4,})(?:, impacting BeyondTrust Remote Support\\b(?:(?!CVE-).){0,780}|\\s*, with a CVSSv\\d+\\.\\d+ score of \\d+(?:\\.\\d+)?)",
+  "signals": {
+    "observed_exploitation": "\\bMandiant identified evidence that (?:(?!\\b(?:not|never|may|might|could|possibly|unlikely|whether|no|unconfirmed)\\b)[^.;]){1,180}?\\bexploited this vulnerability as a zero-day\\b"
+  },
+  "score_pattern": "^Dell RecoverPoint for Virtual Machines\\s*, tracked as CVE-\\d{4}-\\d{4,}\\s*, with a CVSSv\\d+\\.\\d+ score of (\\d+(?:\\.\\d+)?)\\b"
+}

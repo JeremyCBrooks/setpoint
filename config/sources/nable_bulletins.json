@@ -1,0 +1,22 @@
+{
+  "$schema": "../../src/schema/source.schema.json",
+  "name": "nable_bulletins",
+  "for_products": [
+    "N-able"
+  ],
+  "type": "rss",
+  "url": "https://status.n-able.com/category/n-central/feed/",
+  "poll_minutes": 30,
+  "products": [
+    {
+      "pattern": "\\bN-central\\b",
+      "vendor": "N-able",
+      "product": "N-central"
+    }
+  ],
+  "title_pattern": "\\bN-central\\b.*CVE-",
+  "rss_fields": {
+    "description": "encoded"
+  },
+  "issue_pattern": "(?P<id>CVE-\\d{4}-\\d{4,})(?:\\s+which is a (?P<severity>[A-Za-z]+)-CVSS-rated vulnerability)?"
+}

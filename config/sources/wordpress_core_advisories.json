@@ -1,0 +1,13 @@
+{
+  "$schema": "../../src/schema/source.schema.json",
+  "name": "wordpress_core_advisories",
+  "for_products": [
+    "WordPress core"
+  ],
+  "type": "github_advisories",
+  "vendor": "WordPress",
+  "product": "WordPress core",
+  "url": "https://api.github.com/repos/WordPress/wordpress-develop/security-advisories",
+  "max_pages": 5,
+  "poll_minutes": 30
+}

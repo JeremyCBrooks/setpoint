@@ -1,0 +1,7 @@
+{
+  "$schema": "../src/schema/benchmark.schema.json",
+  "mode": "cohort",
+  "title": "Critical KEV development",
+  "stack_path": "../tests/fixtures/critical_kev_stack.json",
+  "sample_path": "../tests/fixtures/critical_kev_development.json"
+}

@@ -1,0 +1,24 @@
+{
+  "$schema": "../../src/schema/source.schema.json",
+  "name": "sra_advisories",
+  "for_products": [
+    "Sangoma Switchvox"
+  ],
+  "type": "rss",
+  "url": "https://labs.sra.io/index.xml",
+  "poll_minutes": 30,
+  "products": [
+    {
+      "pattern": "\\b(?:Sangoma )?Switchvox\\b",
+      "vendor": "Sangoma",
+      "product": "Switchvox"
+    }
+  ],
+  "category": "research",
+  "title_pattern": "^Advisory: .*Switchvox\\b",
+  "rss_fields": {
+    "description": "content"
+  },
+  "issue_pattern": "(?P<id>CVE-\\d{4}-\\d{4,})(?:(?!CVE-).){0,1600}?CVSS base score of this vulnerability has been calculated to be \\d+(?:\\.\\d+)?\\b",
+  "score_pattern": "calculated to be (\\d+(?:\\.\\d+)?)\\b"
+}

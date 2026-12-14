@@ -1,0 +1,29 @@
+{
+  "$schema": "../../src/schema/source.schema.json",
+  "name": "sansec_research",
+  "for_products": [
+    "Adobe ColdFusion / Commerce",
+    "Mirasvit Cache Warmer"
+  ],
+  "type": "rss",
+  "url": "https://sansec.io/atom.xml",
+  "poll_minutes": 30,
+  "products": [
+    {
+      "pattern": "^(?!.*\\bMirasvit\\b)(?:Adobe (?:patches .*Magento|Commerce)\\b|.*\\bMagento (?:and|&) Adobe Commerce\\b)",
+      "vendor": "Adobe",
+      "product": "Adobe Commerce"
+    },
+    {
+      "pattern": "\\bMirasvit Cache Warmer\\b",
+      "vendor": "Mirasvit",
+      "product": "Cache Warmer"
+    }
+  ],
+  "category": "research",
+  "title_pattern": "(?:Adobe Commerce|Adobe patches .*Magento|Magento and Adobe|Mirasvit Cache Warmer)",
+  "article_selector": "main",
+  "max_articles": 15,
+  "issue_pattern": "(?P<id>CVE-\\d{4}-\\d{4,})(?:\\)by Sansec|\\): a (?P<severity>critical|high|medium|low) flaw|,\\s*(?:rated (?:CVSS )?|(?:[^.;]{1,95}?\\s)?CVSS score of )\\d+(?:\\.\\d+)?)",
+  "score_pattern": "(?:rated (?:CVSS )?|CVSS score of )(\\d+(?:\\.\\d+)?)"
+}

@@ -1,0 +1,18 @@
+{
+  "$schema": "../../src/schema/source.schema.json",
+  "name": "cve_publications",
+  "type": "cve_changes",
+  "ssvc_provider": "134c704f-9b21-4f2e-91b3-4a467353bcc0",
+  "exploitation_source": "cisa-ssvc",
+  "enabled": true,
+  "url": "https://raw.githubusercontent.com/CVEProject/cvelistV5/main/cves/deltaLog.json",
+  "record_base": "https://raw.githubusercontent.com/CVEProject/cvelistV5/main/cves/",
+  "archive_template": "https://github.com/CVEProject/cvelistV5/releases/download/cve_{date}_{hour}00Z/{date}_delta_CVEs_at_{hour}00Z.zip",
+  "archive_redirect": "release-assets.githubusercontent.com",
+  "poll_minutes": 10,
+  "initial_hours": 24,
+  "max_records": 60,
+  "max_pages": 3,
+  "bulk_after": 30,
+  "pause_seconds": 0.2
+}

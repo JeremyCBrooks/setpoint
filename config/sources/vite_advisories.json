@@ -1,0 +1,12 @@
+{
+  "$schema": "../../src/schema/source.schema.json",
+  "name": "vite_advisories",
+  "poll_minutes": 15,
+  "type": "github_advisories",
+  "for_products": [
+    "Vite"
+  ],
+  "vendor": "vitejs",
+  "product": "vite",
+  "url": "https://api.github.com/repos/vitejs/vite/security-advisories"
+}

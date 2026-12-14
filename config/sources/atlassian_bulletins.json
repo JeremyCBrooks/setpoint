@@ -1,0 +1,45 @@
+{
+  "$schema": "../../src/schema/source.schema.json",
+  "name": "atlassian_bulletins",
+  "for_products": [
+    "Atlassian Confluence / Jira"
+  ],
+  "type": "html",
+  "url": "https://confluence.atlassian.com/security/security-advisories-bulletins-1236937381.html",
+  "poll_minutes": 120,
+  "selectors": {
+    "item": "a",
+    "title": "a",
+    "link": "a"
+  },
+  "title_pattern": "^CVE-\\d{4}-\\d{4,}\\s+-",
+  "article_selector": ".wiki-content",
+  "max_articles": 20,
+  "date_from_article": true,
+  "date_pattern": "(?<=Advisory Release Date)(?:\\d{1,2} [A-Z][a-z]{2} \\d{4}|[A-Za-z]+, [A-Z][a-z]{2} \\d{1,2} \\d{4} \\d\\d:\\d\\d [A-Z]{3})",
+  "match_description": true,
+  "products": [
+    {
+      "pattern": "Confluence (?:Data Center|Server|Software|Service Management)",
+      "vendor": "Atlassian",
+      "product": "Confluence"
+    },
+    {
+      "pattern": "Jira (?:Data Center|Server|Software|Service Management)",
+      "vendor": "Atlassian",
+      "product": "Jira"
+    },
+    {
+      "pattern": "Bitbucket (?:Data Center|Server|Software|Service Management)",
+      "vendor": "Atlassian",
+      "product": "Bitbucket"
+    },
+    {
+      "pattern": "Crowd (?:Data Center|Server|Software|Service Management)",
+      "vendor": "Atlassian",
+      "product": "Crowd"
+    }
+  ],
+  "cve_scope": "headline",
+  "score_pattern": "\\((\\d+(?:\\.\\d+)?) with the following vector CVSS:"
+}

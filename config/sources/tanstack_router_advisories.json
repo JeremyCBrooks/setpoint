@@ -1,0 +1,13 @@
+{
+  "$schema": "../../src/schema/source.schema.json",
+  "name": "tanstack_router_advisories",
+  "for_products": [
+    "TanStack Router ecosystem"
+  ],
+  "type": "github_advisories",
+  "url": "https://api.github.com/repos/TanStack/router/security-advisories",
+  "vendor": "TanStack",
+  "product": "router",
+  "poll_minutes": 30,
+  "max_pages": 5
+}

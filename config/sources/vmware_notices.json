@@ -1,0 +1,28 @@
+{
+  "$schema": "../../src/schema/source.schema.json",
+  "name": "vmware_notices",
+  "for_products": [
+    "VMware vSphere"
+  ],
+  "type": "rss",
+  "url": "https://github.com/vmware/vcf-security-and-compliance-guidelines/commits/main.atom",
+  "poll_minutes": 90,
+  "products": [
+    {
+      "pattern": "\\bvCenter is affected by CVE-",
+      "vendor": "VMware",
+      "product": "vCenter Server"
+    }
+  ],
+  "title_pattern": "\\bVMSA-\\d{4}-\\d{4}\\b",
+  "article_id_pattern": "\\bVMSA-(?P<id>\\d{4}-\\d{4})\\b",
+  "link_template": "https://github.com/vmware/vcf-security-and-compliance-guidelines/blob/main/security-advisories/vmsa-{id}/README.md",
+  "article_selector": "article.markdown-body",
+  "max_articles": 6,
+  "cve_scope": "explicit",
+  "match_description": true,
+  "article_ids_pattern": "\\bvCenter is affected by (?P<ids>CVE-\\d{4}-\\d{4,}(?:(?:, |,? and )CVE-\\d{4}-\\d{4,})*)\\.",
+  "signals": {
+    "vcenter_network_impact": "\\bThe (?:vCenter issue permits an attacker with network access to vCenter to bypass authentication and gain unauthorized access to the system\\..{0,10000}?\\bvCenter is affected by CVE-\\d{4}-\\d{4,}\\.|two vCenter issues permit an unauthenticated attacker with network access to bypass authentication and to execute arbitrary code\\..{0,10000}?\\bvCenter is affected by CVE-\\d{4}-\\d{4,} and CVE-\\d{4}-\\d{4,}\\.)"
+  }
+}

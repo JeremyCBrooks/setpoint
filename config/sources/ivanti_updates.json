@@ -1,0 +1,23 @@
+{
+  "$schema": "../../src/schema/source.schema.json",
+  "name": "ivanti_updates",
+  "for_products": [
+    "Ivanti"
+  ],
+  "type": "rss",
+  "url": "https://www.ivanti.com/blog/topics/security-advisory/rss",
+  "poll_minutes": 30,
+  "products": [
+    {
+      "pattern": "\\bEPMM Security Update\\b",
+      "vendor": "Ivanti",
+      "product": "Endpoint Manager Mobile"
+    }
+  ],
+  "title_pattern": "\\bEPMM Security Update\\b",
+  "cve_scope": "explicit",
+  "rss_id_link_pattern": "https://(?:forums|hub)\\.ivanti\\.com/s/article/Security-Advisory-Ivanti-Endpoint-Manager-Mobile-EPMM-(?:CVE-\\d{4}-\\d{4,})(?:-(?:and-)?CVE-\\d{4}-\\d{4,})*(?:\\?language=en_US)?",
+  "signals": {
+    "urgent": "\\bWe urge all customers using the on-prem EPMM product to promptly install the Security Update\\b"
+  }
+}

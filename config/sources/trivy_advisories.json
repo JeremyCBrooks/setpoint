@@ -1,0 +1,13 @@
+{
+  "$schema": "../../src/schema/source.schema.json",
+  "name": "trivy_advisories",
+  "for_products": [
+    "Trivy ecosystem"
+  ],
+  "type": "github_advisories",
+  "url": "https://api.github.com/repos/aquasecurity/trivy/security-advisories",
+  "vendor": "aquasecurity",
+  "product": "trivy",
+  "poll_minutes": 30,
+  "max_pages": 5
+}

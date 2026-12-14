@@ -1,0 +1,12 @@
+{
+  "$schema": "../../src/schema/source.schema.json",
+  "name": "clean_talk",
+  "type": "rss",
+  "category": "research",
+  "enabled": true,
+  "url": "https://research.cleantalk.org/feed/",
+  "poll_minutes": 30,
+  "issue_links": true,
+  "cve_scope": "headline",
+  "products_from": "cert_eu"
+}

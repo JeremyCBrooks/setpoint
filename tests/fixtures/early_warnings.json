@@ -1,0 +1,466 @@
+{
+  "_scope": "Reduced historical snapshots captured 2026-12-13. 32 in-scope CISA listings plus five negative controls. MSRC records retain one affected Windows label and the published score. RSS items retain feed metadata, dated update IDs and referenced IDs. Original prose omitted. A reference alone does not establish first publication. EUVD includes four reduced vendor assessments with a single affected label, abridged impact descriptions and no later exploitation fields. Dates model publication. The first warning cannot precede installation.",
+  "start": "2025-12-13T16:45:00+00:00",
+  "end": "2026-12-13T16:45:00+00:00",
+  "catalog": [
+    {
+      "cveID": "CVE-2026-105519",
+      "dateAdded": "2026-12-10",
+      "vendorProject": "Microsoft",
+      "product": "Windows",
+      "vulnerabilityName": "Microsoft Windows Improper Resolution of Path Equivalence Vulnerability"
+    },
+    {
+      "cveID": "CVE-2026-142748",
+      "dateAdded": "2026-12-09",
+      "vendorProject": "Microsoft",
+      "product": ".NET Framework",
+      "vulnerabilityName": "Microsoft .NET Framework Code Injection Vulnerability"
+    },
+    {
+      "cveID": "CVE-2026-145693",
+      "dateAdded": "2026-12-07",
+      "vendorProject": "Microsoft",
+      "product": "Exchange Server",
+      "vulnerabilityName": "Microsoft Exchange Server Improper Neutralization of Input During Web Page Generation (Cross-site Scripting) Vulnerability"
+    },
+    {
+      "cveID": "CVE-2026-139934",
+      "dateAdded": "2026-12-04",
+      "vendorProject": "Microsoft",
+      "product": "Azure API Management (APIM)",
+      "vulnerabilityName": "Microsoft Azure API Management Incorrect Authorization Vulnerability"
+    },
+    {
+      "cveID": "CVE-2026-119977",
+      "dateAdded": "2026-11-03",
+      "vendorProject": "WordPress",
+      "product": "WordPress Core",
+      "vulnerabilityName": "WordPress WordPress Core Time-of-check Time-of-use (TOCTOU) Race Condition Vulnerability"
+    },
+    {
+      "cveID": "CVE-2026-111497",
+      "dateAdded": "2026-10-27",
+      "vendorProject": "Google",
+      "product": "Brotli",
+      "vulnerabilityName": "Google Brotli Unchecked Return Value Vulnerability"
+    },
+    {
+      "cveID": "CVE-2026-109618",
+      "dateAdded": "2026-10-26",
+      "vendorProject": "PHP Group",
+      "product": "PHP",
+      "vulnerabilityName": "PHP Memory Corruption Vulnerability"
+    },
+    {
+      "cveID": "CVE-2026-109619",
+      "dateAdded": "2026-10-26",
+      "vendorProject": "PHP Group",
+      "product": "PHP",
+      "vulnerabilityName": "PHP Stale Internal Request-State Vulnerability"
+    },
+    {
+      "cveID": "CVE-2025-61624",
+      "dateAdded": "2026-10-16",
+      "vendorProject": "Fortinet",
+      "product": "Multiple Products",
+      "vulnerabilityName": "Fortinet Multiple Products Path Traversal Vulnerability"
+    },
+    {
+      "cveID": "CVE-2026-96951",
+      "dateAdded": "2026-10-13",
+      "vendorProject": "Microsoft",
+      "product": "Windows",
+      "vulnerabilityName": "Microsoft Windows Command Injection Vulnerability"
+    },
+    {
+      "cveID": "CVE-2026-104286",
+      "dateAdded": "2026-10-01",
+      "vendorProject": "Fortinet",
+      "product": "FortiMail",
+      "vulnerabilityName": "Fortinet FortiMail Path Traversal Vulnerability"
+    },
+    {
+      "cveID": "CVE-2026-87902",
+      "dateAdded": "2026-09-25",
+      "vendorProject": "WordPress",
+      "product": "Core",
+      "vulnerabilityName": "WordPress Core Remote File Inclusion Vulnerability"
+    },
+    {
+      "cveID": "CVE-2025-25249",
+      "dateAdded": "2026-09-09",
+      "vendorProject": "Fortinet",
+      "product": "Multiple Products",
+      "vulnerabilityName": "Fortinet Multiple Products Heap-based Buffer Overflow Vulnerability"
+    },
+    {
+      "cveID": "CVE-2026-81963",
+      "dateAdded": "2026-09-08",
+      "vendorProject": "Microsoft",
+      "product": "Windows",
+      "vulnerabilityName": "Microsoft Windows Link Following Vulnerability"
+    },
+    {
+      "cveID": "CVE-2026-85880",
+      "dateAdded": "2026-09-08",
+      "vendorProject": "Microsoft",
+      "product": "Windows",
+      "vulnerabilityName": "Microsoft Windows Heap-Based Buffer Overflow Vulnerability"
+    },
+    {
+      "cveID": "CVE-2021-23758",
+      "dateAdded": "2026-08-26",
+      "vendorProject": "Ajax.NET Professional",
+      "product": "Ajax.NET Professional",
+      "vulnerabilityName": "Ajax.NET Professional Deserialization of Untrusted Data Vulnerability"
+    },
+    {
+      "cveID": "CVE-2026-33824",
+      "dateAdded": "2026-08-18",
+      "vendorProject": "Microsoft",
+      "product": "Internet Key Exchange (IKE) Service Extensions",
+      "vulnerabilityName": "Microsoft Internet Key Exchange (IKE) Service Extensions Double Free Vulnerability"
+    },
+    {
+      "cveID": "CVE-2026-68820",
+      "dateAdded": "2026-08-11",
+      "vendorProject": "Microsoft",
+      "product": "Windows Ancillary Function Driver for WinSock",
+      "vulnerabilityName": "Microsoft Windows Ancillary Function Driver for WinSock Use-After-Free Vulnerability"
+    },
+    {
+      "cveID": "CVE-2025-68686",
+      "dateAdded": "2026-07-27",
+      "vendorProject": "Fortinet",
+      "product": "FortiOS",
+      "vulnerabilityName": "Fortinet FortiOS Exposure of Sensitive Information to an Unauthorized Actor Vulnerability"
+    },
+    {
+      "cveID": "CVE-2026-60137",
+      "dateAdded": "2026-07-21",
+      "vendorProject": "WordPress",
+      "product": "Core",
+      "vulnerabilityName": "WordPress Core SQL Injection Vulnerability"
+    },
+    {
+      "cveID": "CVE-2026-63030",
+      "dateAdded": "2026-07-21",
+      "vendorProject": "WordPress",
+      "product": "Core",
+      "vulnerabilityName": "WordPress Core Interpretation Conflict Vulnerability"
+    },
+    {
+      "cveID": "CVE-2026-56155",
+      "dateAdded": "2026-07-14",
+      "vendorProject": "Microsoft",
+      "product": "Active Directory Federation Services",
+      "vulnerabilityName": "Microsoft Active Directory Federation Services Insufficient Granularity of Access Control Vulnerability"
+    },
+    {
+      "cveID": "CVE-2008-4250",
+      "dateAdded": "2026-05-20",
+      "vendorProject": "Microsoft",
+      "product": "Windows",
+      "vulnerabilityName": "Microsoft Windows Buffer Overflow Vulnerability"
+    },
+    {
+      "cveID": "CVE-2026-41940",
+      "dateAdded": "2026-04-30",
+      "vendorProject": "WebPros",
+      "product": "cPanel & WHM and WP2 (WordPress Squared)",
+      "vulnerabilityName": "WebPros cPanel & WHM and WP2 (WordPress Squared) Missing Authentication for Critical Function Vulnerability"
+    },
+    {
+      "cveID": "CVE-2026-32202",
+      "dateAdded": "2026-04-28",
+      "vendorProject": "Microsoft",
+      "product": "Windows",
+      "vulnerabilityName": "Microsoft Windows Protection Mechanism Failure Vulnerability"
+    },
+    {
+      "cveID": "CVE-2025-60710",
+      "dateAdded": "2026-04-13",
+      "vendorProject": "Microsoft",
+      "product": "Windows",
+      "vulnerabilityName": "Microsoft Windows Link Following Vulnerability"
+    },
+    {
+      "cveID": "CVE-2023-36424",
+      "dateAdded": "2026-04-13",
+      "vendorProject": "Microsoft",
+      "product": "Windows",
+      "vulnerabilityName": "Microsoft Windows Out-of-Bounds Read Vulnerability"
+    },
+    {
+      "cveID": "CVE-2008-0015",
+      "dateAdded": "2026-02-17",
+      "vendorProject": "Microsoft",
+      "product": "Windows",
+      "vulnerabilityName": "Microsoft Windows Video ActiveX Control Remote Code Execution Vulnerability"
+    },
+    {
+      "cveID": "CVE-2026-21513",
+      "dateAdded": "2026-02-10",
+      "vendorProject": "Microsoft",
+      "product": "Windows",
+      "vulnerabilityName": "Microsoft MSHTML Framework Protection Mechanism Failure Vulnerability"
+    },
+    {
+      "cveID": "CVE-2026-21525",
+      "dateAdded": "2026-02-10",
+      "vendorProject": "Microsoft",
+      "product": "Windows",
+      "vulnerabilityName": "Microsoft Windows NULL Pointer Dereference Vulnerability"
+    },
+    {
+      "cveID": "CVE-2026-21510",
+      "dateAdded": "2026-02-10",
+      "vendorProject": "Microsoft",
+      "product": "Windows",
+      "vulnerabilityName": "Microsoft Windows Shell Protection Mechanism Failure Vulnerability"
+    },
+    {
+      "cveID": "CVE-2026-21533",
+      "dateAdded": "2026-02-10",
+      "vendorProject": "Microsoft",
+      "product": "Windows",
+      "vulnerabilityName": "Microsoft Windows Improper Privilege Management Vulnerability"
+    },
+    {
+      "cveID": "CVE-2026-21519",
+      "dateAdded": "2026-02-10",
+      "vendorProject": "Microsoft",
+      "product": "Windows",
+      "vulnerabilityName": "Microsoft Windows Type Confusion Vulnerability"
+    },
+    {
+      "cveID": "CVE-2026-24858",
+      "dateAdded": "2026-01-27",
+      "vendorProject": "Fortinet",
+      "product": "Multiple Products",
+      "vulnerabilityName": "Fortinet Multiple Products Authentication Bypass Using an Alternate Path or Channel Vulnerability"
+    },
+    {
+      "cveID": "CVE-2025-68645",
+      "dateAdded": "2026-01-22",
+      "vendorProject": "Synacor",
+      "product": "Zimbra Collaboration Suite (ZCS)",
+      "vulnerabilityName": "Synacor Zimbra Collaboration Suite (ZCS) PHP Remote File Inclusion Vulnerability"
+    },
+    {
+      "cveID": "CVE-2026-20805",
+      "dateAdded": "2026-01-13",
+      "vendorProject": "Microsoft",
+      "product": "Windows",
+      "vulnerabilityName": "Microsoft Windows Information Disclosure Vulnerability"
+    },
+    {
+      "cveID": "CVE-2025-59718",
+      "dateAdded": "2025-12-16",
+      "vendorProject": "Fortinet",
+      "product": "Multiple Products",
+      "vulnerabilityName": "Fortinet Multiple Products Improper Verification of Cryptographic Signature Vulnerability"
+    }
+  ],
+  "msrc": [
+    {
+      "id": "CVE-2026-33824",
+      "pair": [
+        "Microsoft",
+        "Windows 10 Version 1809 for x64-based Systems"
+      ],
+      "published": "2026-04-14T07:00:00+00:00",
+      "cvss": 9.8
+    },
+    {
+      "id": "CVE-2026-56155",
+      "pair": [
+        "Microsoft",
+        "Windows 10 Version 1607 for 32-bit Systems"
+      ],
+      "published": "2026-07-14T07:00:00+00:00",
+      "cvss": 7.8
+    },
+    {
+      "id": "CVE-2026-111497",
+      "pair": [
+        "Microsoft",
+        "Windows 11 Version 26H2 for ARM64-based Systems"
+      ],
+      "published": "2026-10-25T07:00:00+00:00",
+      "cvss": 9.8
+    }
+  ],
+  "items": [
+    {
+      "source": "zero_wire",
+      "title": "Exploited Microsoft IIS flaw bypasses access restrictions in ASP.NET Forms authentication apps",
+      "link": "https://radar.cloudflare.com/zero-wire/microsoft-iis-forms-authentication-bypass",
+      "pubDate": "Fri, 11 Dec 2026 00:00:00 GMT",
+      "description": "CVE-2026-105519",
+      "encoded": "Dec 11, 2026 : CVE-2026-105519. Dec 10, 2026 : . CVE-2026-105519 CVE-2026-142748"
+    },
+    {
+      "source": "zero_wire",
+      "title": ".NET Framework flaw lets unauthenticated attackers run code through ASP.NET applications",
+      "link": "https://radar.cloudflare.com/zero-wire/dotnet-framework-aspnet-iis-rce",
+      "pubDate": "Wed, 09 Dec 2026 00:00:00 GMT",
+      "description": "CVE-2026-142748",
+      "encoded": "Dec 9, 2026 : CVE-2026-142748. Dec 8, 2026 : . CVE-2026-142748"
+    },
+    {
+      "source": "zero_wire",
+      "title": "php2shell",
+      "link": "https://radar.cloudflare.com/zero-wire/php2shell",
+      "pubDate": "Tue, 03 Nov 2026 00:00:00 GMT",
+      "description": "CVE-2026-115560",
+      "encoded": "Nov 3, 2026 : . Oct 30, 2026 : . Oct 28, 2026 : . Oct 27, 2026 : . Oct 26, 2026 : CVE-2026-109618 CVE-2026-109619. Oct 23, 2026 : CVE-2026-115560. Oct 23, 2026 : CVE-2026-115560. Oct 21, 2026 : . Oct 21, 2026 : CVE-2026-109618 CVE-2026-109619. CVE-2026-109618 CVE-2026-109619 CVE-2026-115560"
+    },
+    {
+      "source": "zero_wire",
+      "title": "WordPress SQL injection and RCE",
+      "link": "https://radar.cloudflare.com/zero-wire/wordpress-sql-injection-rce",
+      "pubDate": "Mon, 20 Jul 2026 00:00:00 GMT",
+      "description": "",
+      "encoded": "Jul 20, 2026 : . Jul 17, 2026 : . CVE-2026-60137 CVE-2026-63030"
+    },
+    {
+      "source": "wordpress_security",
+      "title": "WordPress 7.1.2 Release",
+      "link": "https://wordpress.org/news/2026/09/wordpress-7-1-2-release/",
+      "pubDate": "Tue, 22 Sep 2026 14:01:20 +0000",
+      "description": "",
+      "encoded": "CVE-2026-87902"
+    }
+  ],
+  "targets": {
+    "act_now": [
+      "CVE-2008-0015",
+      "CVE-2008-4250",
+      "CVE-2023-36424",
+      "CVE-2025-60710",
+      "CVE-2025-68686",
+      "CVE-2026-105519",
+      "CVE-2026-109618",
+      "CVE-2026-109619",
+      "CVE-2026-111497",
+      "CVE-2026-119977",
+      "CVE-2026-139934",
+      "CVE-2026-142748",
+      "CVE-2026-20805",
+      "CVE-2026-21510",
+      "CVE-2026-21513",
+      "CVE-2026-21519",
+      "CVE-2026-21525",
+      "CVE-2026-21533",
+      "CVE-2026-32202",
+      "CVE-2026-33824",
+      "CVE-2026-56155",
+      "CVE-2026-60137",
+      "CVE-2026-63030",
+      "CVE-2026-68820",
+      "CVE-2026-81963",
+      "CVE-2026-85880",
+      "CVE-2026-87902",
+      "CVE-2026-96951",
+      "CVE-2025-59718",
+      "CVE-2025-25249",
+      "CVE-2025-61624"
+    ],
+    "verify": [
+      "CVE-2026-24858"
+    ],
+    "silent": [
+      "CVE-2021-23758",
+      "CVE-2025-68645",
+      "CVE-2026-104286",
+      "CVE-2026-145693",
+      "CVE-2026-41940"
+    ]
+  },
+  "early": {
+    "CVE-2026-60137": "2026-07-17",
+    "CVE-2026-63030": "2026-07-17",
+    "CVE-2026-109618": "2026-10-21",
+    "CVE-2026-109619": "2026-10-21",
+    "CVE-2026-87902": "2026-09-22",
+    "CVE-2026-142748": "2026-12-08",
+    "CVE-2026-33824": "2026-04-14",
+    "CVE-2026-111497": "2026-10-25",
+    "CVE-2026-115560": "2026-10-23",
+    "CVE-2025-59718": "2025-12-13",
+    "CVE-2025-25249": "2026-01-13",
+    "CVE-2025-68686": "2026-02-10",
+    "CVE-2025-61624": "2026-10-16"
+  },
+  "euvd": [
+    {
+      "aliases": "CVE-2025-59718",
+      "enisaIdProduct": [
+        {
+          "product": {
+            "name": "FortiOS",
+            "vendor": {
+              "name": "Fortinet"
+            }
+          }
+        }
+      ],
+      "datePublished": "2025-12-09T17:20:11Z",
+      "baseScore": 9.1,
+      "baseScoreVector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H"
+    },
+    {
+      "aliases": "CVE-2025-25249",
+      "enisaIdProduct": [
+        {
+          "product": {
+            "name": "FortiOS",
+            "vendor": {
+              "name": "Fortinet"
+            }
+          }
+        }
+      ],
+      "datePublished": "Jan 13, 2026, 4:32:35 PM",
+      "baseScore": 7.4,
+      "baseScoreVector": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:H/A:H/E:P/RL:W/RC:C",
+      "description": "allows attacker to execute unauthorized code or commands"
+    },
+    {
+      "aliases": "CVE-2025-68686",
+      "enisaIdProduct": [
+        {
+          "product": {
+            "name": "FortiOS",
+            "vendor": {
+              "name": "Fortinet"
+            }
+          }
+        }
+      ],
+      "datePublished": "Feb 10, 2026, 3:39:12 PM",
+      "baseScore": 5.3,
+      "baseScoreVector": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:N/A:N/E:P/RL:O/RC:C",
+      "description": "bypass the patch developed for the symbolic link persistency mechanism observed in some post-exploit cases"
+    },
+    {
+      "aliases": "CVE-2025-61624",
+      "enisaIdProduct": [
+        {
+          "product": {
+            "name": "FortiOS",
+            "vendor": {
+              "name": "Fortinet"
+            }
+          }
+        }
+      ],
+      "datePublished": "Apr 14, 2026, 3:39:51 PM",
+      "baseScore": 5.4,
+      "baseScoreVector": "CVSS:3.1/AV:L/AC:L/PR:H/UI:N/S:U/C:N/I:H/A:H/E:P/RL:O/RC:C",
+      "description": "requires existing administrator permissions"
+    }
+  ]
+}

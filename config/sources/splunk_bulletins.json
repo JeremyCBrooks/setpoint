@@ -1,0 +1,28 @@
+{
+  "$schema": "../../src/schema/source.schema.json",
+  "name": "splunk_bulletins",
+  "type": "html",
+  "for_products": [
+    "Splunk Enterprise"
+  ],
+  "url": "https://advisory.splunk.com/advisories",
+  "poll_minutes": 30,
+  "products": [
+    {
+      "pattern": "Splunk Enterprise",
+      "vendor": "Splunk",
+      "product": "Splunk Enterprise"
+    }
+  ],
+  "title_pattern": "Splunk Enterprise",
+  "selectors": {
+    "item": "tr.advisory-tr",
+    "title": "td[label=Affected Product]",
+    "date": "td[label=Published]",
+    "link": "a",
+    "ids": "td[label=CVE]",
+    "score": "td[label=CVSS Score]"
+  },
+  "cve_scope": "explicit",
+  "score_pattern": "^(\\d{1,2}(?:\\.\\d+)?)$"
+}

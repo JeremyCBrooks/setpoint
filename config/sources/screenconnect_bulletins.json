@@ -1,0 +1,28 @@
+{
+  "$schema": "../../src/schema/source.schema.json",
+  "name": "screenconnect_bulletins",
+  "type": "html",
+  "for_products": [
+    "ConnectWise ScreenConnect"
+  ],
+  "url": "https://www.connectwise.com/company/trust/security-bulletins",
+  "poll_minutes": 30,
+  "products": [
+    {
+      "pattern": "ScreenConnect",
+      "vendor": "ConnectWise",
+      "product": "ScreenConnect"
+    }
+  ],
+  "title_pattern": "^\\d{4}-\\d\\d-\\d\\d .*ScreenConnect",
+  "selectors": {
+    "item": "div.card",
+    "title": ".card__title",
+    "date": ".card__title",
+    "link": "a"
+  },
+  "date_pattern": "\\d{4}-\\d\\d-\\d\\d",
+  "article_selector": "#PageMain",
+  "issue_pattern": "(?P<id>CVE-\\d{4}-\\d{4,})(?:(?:(?!CVE-).){0,220}?\\d+(?:\\.\\d+)? CVSS:)?",
+  "score_pattern": "(\\d+(?:\\.\\d+)?) CVSS:"
+}

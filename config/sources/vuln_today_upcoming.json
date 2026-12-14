@@ -1,0 +1,15 @@
+{
+  "$schema": "../../src/schema/source.schema.json",
+  "name": "vuln_today_upcoming",
+  "type": "rss",
+  "url": "https://vuln.today/feed-zdi.xml?status=upcoming",
+  "enabled": false,
+  "poll_minutes": 60,
+  "category": "trial",
+  "match_description": true,
+  "products_from": "cert_eu",
+  "min_records": 1,
+  "cve_scope": "headline",
+  "id_pattern": "ZDI-CAN-\\d+",
+  "issue_links": true
+}

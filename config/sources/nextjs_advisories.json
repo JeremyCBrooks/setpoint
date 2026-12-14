@@ -1,0 +1,12 @@
+{
+  "$schema": "../../src/schema/source.schema.json",
+  "name": "nextjs_advisories",
+  "poll_minutes": 15,
+  "type": "github_advisories",
+  "for_products": [
+    "React / Next.js"
+  ],
+  "vendor": "vercel",
+  "product": "next.js",
+  "url": "https://api.github.com/repos/vercel/next.js/security-advisories"
+}

@@ -1,0 +1,43 @@
+{
+  "_help": [
+    "Stricter test against CISA's exploited list: CISA's entries and every known copy of them are hidden (hold_out_evidence).",
+    "It shows how many of CISA's flaws the remaining evidence and the rules would have caught alone, and how early.",
+    "notes: lines printed at the top of the report, for anything a reader must know to read the figures correctly.",
+    "compare_tier: measure this feed against the first alert at least that urgent. An exploitation catalog is not 'flagged' by an earlier, lesser alert."
+  ],
+  "title": "whole catalog, CISA and its copies hidden",
+  "days": 365,
+  "stack_path": "../config/stack.json",
+  "cache": ".backtest-cache.pkl",
+  "report": "../reports/backtest-report-kev-holdout.md",
+  "source_overrides": {
+    "circl_kev": {
+      "all_history": true,
+      "max_pages": 120
+    },
+    "euvd": {
+      "max_pages": 400
+    }
+  },
+  "feeds": [
+    {
+      "name": "CISA KEV catalog",
+      "url": "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json",
+      "type": "cisa_kev",
+      "compare_tier": "act_now"
+    }
+  ],
+  "relevance_keywords": [],
+  "run": "*",
+  "hold_out_evidence": [
+    "cisa-kev",
+    "euvd",
+    "previdian"
+  ],
+  "notes": [
+    "The EU database's exploited mark repeats CISA's list almost entry for entry, so it is hidden with CISA.",
+    "The previdian catalog contains every CISA entry, most with CISA's own date, and the service it is read through only began carrying it on 2026-11-26. A replay cannot tell which of its dates were visible at the time, so it is hidden too.",
+    "Hiding previdian also hides whatever in it is independent of CISA. These are estimates from the remaining snapshots. Neither a guaranteed minimum nor the true independent detection rate can be inferred."
+  ],
+  "max_cache_age_days": 2
+}

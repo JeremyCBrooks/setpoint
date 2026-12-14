@@ -1,0 +1,44 @@
+{
+  "$schema": "../../src/schema/source.schema.json",
+  "name": "mandiant_disclosures",
+  "for_products": [
+    "Barracuda Email Security Gateway",
+    "Idunno AntiCsrf",
+    "VMware vSphere",
+    "F5 BIG-IP"
+  ],
+  "type": "rss",
+  "url": "https://github.com/mandiant/Vulnerability-Disclosures/commits/master.atom",
+  "poll_minutes": 180,
+  "products": [
+    {
+      "pattern": "^MNDT-\\d{4}-\\d+\\s+Description.{0,150}\\bBarracuda Email Security Gateway\\b",
+      "vendor": "Barracuda",
+      "product": "Email Security Gateway"
+    },
+    {
+      "pattern": "^MNDT-\\d{4}-\\d+\\s+Description.{0,150}\\bIdunno\\.AntiCsrf\\b",
+      "vendor": "Idunno",
+      "product": "AntiCsrf"
+    },
+    {
+      "pattern": "^MNDT-\\d{4}-\\d+\\s+Description.{0,160}\\bVMware vCenter Server\\b",
+      "vendor": "VMware",
+      "product": "vCenter Server"
+    },
+    {
+      "pattern": "^MNDT-\\d{4}-\\d+\\s+Description.{0,160}\\bF5 BIG-IP\\b",
+      "vendor": "F5",
+      "product": "BIG-IP"
+    }
+  ],
+  "category": "research",
+  "title_pattern": "\\bMNDT-\\d{4}-\\d+\\b",
+  "article_id_pattern": "\\b(?P<id>MNDT-(?P<year>\\d{4})-\\d+)\\b",
+  "link_template": "https://github.com/mandiant/Vulnerability-Disclosures/blob/master/{year}/{id}.md",
+  "article_selector": "article.markdown-body",
+  "max_articles": 12,
+  "match_description": true,
+  "issue_pattern": "\\bDescription\\b.{1,6000}?\\bCVE ID\\s+(?P<id>CVE-\\d{4}-\\d{4,})(?:.{0,16000}?\\bCVSS:\\d+\\.\\d+/\\S+\\s+\\(\\d+(?:\\.\\d+)?)?",
+  "score_pattern": "\\bCVSS:\\d+\\.\\d+/\\S+\\s+\\((\\d+(?:\\.\\d+)?)"
+}

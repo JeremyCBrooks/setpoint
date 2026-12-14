@@ -1,0 +1,27 @@
+{
+  "$schema": "../../src/schema/source.schema.json",
+  "name": "watchguard_bulletins",
+  "type": "html",
+  "for_products": [
+    "WatchGuard"
+  ],
+  "url": "https://psirt.watchguard.com/",
+  "poll_minutes": 30,
+  "products": [
+    {
+      "pattern": "^CVE-\\d{4}-\\d{4,}\\b",
+      "vendor": "WatchGuard",
+      "product": "WatchGuard"
+    }
+  ],
+  "selectors": {
+    "item": "tr",
+    "title": "a",
+    "link": "a",
+    "date": "time",
+    "score": "span.sevchip",
+    "ids": "span.rec-id"
+  },
+  "cve_scope": "explicit",
+  "score_pattern": "^(\\d{1,2}(?:\\.\\d+)?)$"
+}

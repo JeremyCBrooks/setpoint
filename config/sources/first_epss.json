@@ -1,0 +1,10 @@
+{
+  "$schema": "../../src/schema/source.schema.json",
+  "name": "first_epss",
+  "type": "epss_csv",
+  "url": "https://epss.empiricalsecurity.com/epss_scores-current.csv.gz",
+  "enabled": true,
+  "poll_minutes": 1440,
+  "min_records": 300000,
+  "max_age_days": 2
+}

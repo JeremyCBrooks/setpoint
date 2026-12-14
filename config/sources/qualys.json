@@ -1,0 +1,12 @@
+{
+  "$schema": "../../src/schema/source.schema.json",
+  "name": "qualys",
+  "type": "rss",
+  "category": "research",
+  "enabled": false,
+  "url": "https://blog.qualys.com/feed",
+  "poll_minutes": 30,
+  "issue_links": true,
+  "cve_scope": "headline",
+  "products_from": "cert_eu"
+}

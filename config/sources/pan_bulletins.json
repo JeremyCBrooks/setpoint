@@ -1,0 +1,30 @@
+{
+  "$schema": "../../src/schema/source.schema.json",
+  "name": "pan_bulletins",
+  "type": "json",
+  "for_products": [
+    "Palo Alto PAN-OS"
+  ],
+  "url": "https://security.paloaltonetworks.com/json/",
+  "poll_minutes": 30,
+  "products": [
+    {
+      "pattern": "\\bPAN-OS\\b",
+      "vendor": "Palo Alto Networks",
+      "product": "PAN-OS"
+    }
+  ],
+  "items_path": "",
+  "json_fields": {
+    "title": "title",
+    "date": "date",
+    "id": "ID",
+    "ids": "ID",
+    "score": "baseScore",
+    "description": "product"
+  },
+  "cve_scope": "explicit",
+  "link_template": "https://security.paloaltonetworks.com/{id}",
+  "match_description": true,
+  "score_pattern": "^(\\d{1,2}(?:\\.\\d+)?)$"
+}

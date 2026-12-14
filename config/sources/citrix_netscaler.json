@@ -1,0 +1,33 @@
+{
+  "$schema": "../../src/schema/source.schema.json",
+  "name": "citrix_netscaler",
+  "for_products": [
+    "Citrix NetScaler"
+  ],
+  "type": "html",
+  "url": "https://support.citrix.com/sitemap_2.xml",
+  "poll_minutes": 60,
+  "products": [
+    {
+      "pattern": "/(?:ctx\\d+-)?(?:citrix-)?netscaler-adc-",
+      "vendor": "Citrix",
+      "product": "NetScaler ADC / Gateway"
+    }
+  ],
+  "archive_urls": [
+    "https://support.citrix.com/sitemap_1.xml"
+  ],
+  "selectors": {
+    "item": "url",
+    "title": "loc",
+    "link": "loc",
+    "date": "lastmod"
+  },
+  "title_pattern": "/external/article/CTX\\d+/(?:ctx\\d+-)?(?:citrix-)?netscaler-adc-(?:and-)?(?:citrix-)?n",
+  "date_from_article": true,
+  "date_pattern": "\\d{4}-\\d{2}-\\d{2}(?=(?: \\([A-Z]+\\))? [Ii]nitial [Pp]ublication)",
+  "article_selector": "div.article-container",
+  "max_articles": 12,
+  "issue_pattern": "(?P<id>CVE-\\d{4}-\\d{4,})(?:(?!CVE-|Base Score).){0,1300}?CVSS v4\\.0 Base Score:\\s*\\d+(?:\\.\\d+)?",
+  "score_pattern": "CVSS v4\\.0 Base Score:\\s*(\\d+(?:\\.\\d+)?)\\b"
+}

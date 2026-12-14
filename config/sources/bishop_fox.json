@@ -1,0 +1,12 @@
+{
+  "$schema": "../../src/schema/source.schema.json",
+  "name": "bishop_fox",
+  "type": "rss",
+  "category": "research",
+  "enabled": true,
+  "url": "https://bishopfox.com/feeds/blog.rss",
+  "poll_minutes": 30,
+  "issue_links": true,
+  "cve_scope": "headline",
+  "products_from": "cert_eu"
+}

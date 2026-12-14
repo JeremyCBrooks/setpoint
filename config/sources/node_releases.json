@@ -1,0 +1,21 @@
+{
+  "$schema": "../../src/schema/source.schema.json",
+  "name": "node_releases",
+  "poll_minutes": 15,
+  "type": "rss",
+  "for_products": [
+    "Node.js"
+  ],
+  "url": "https://nodejs.org/en/feed/vulnerability.xml",
+  "article_selector": "main",
+  "max_articles": 12,
+  "issue_pattern": "\\((?P<id>CVE-\\d{4}-\\d{4,})\\)\\s*[-\\u2013]\\s*\\((?P<severity>[a-z]+)\\)",
+  "products": [
+    {
+      "pattern": "security releases",
+      "vendor": "nodejs",
+      "product": "Node"
+    }
+  ],
+  "title_pattern": "security releases"
+}

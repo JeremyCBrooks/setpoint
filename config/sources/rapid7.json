@@ -1,0 +1,15 @@
+{
+  "$schema": "../../src/schema/source.schema.json",
+  "name": "rapid7",
+  "type": "rss",
+  "category": "research",
+  "enabled": true,
+  "url": "https://www.rapid7.com/rss.xml",
+  "poll_minutes": 30,
+  "issue_links": true,
+  "cve_scope": "headline",
+  "products_from": "cert_eu",
+  "citation_hosts": [
+    "rapid7.com"
+  ]
+}

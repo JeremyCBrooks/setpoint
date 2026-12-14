@@ -1,0 +1,22 @@
+{
+  "$schema": "../../src/schema/source.schema.json",
+  "name": "drupal_releases",
+  "for_products": [
+    "Drupal"
+  ],
+  "type": "rss",
+  "poll_minutes": 30,
+  "url": "https://www.drupal.org/security/rss.xml",
+  "title_pattern": "^Drupal core -",
+  "products": [
+    {
+      "pattern": "^Drupal core -",
+      "vendor": "Drupal",
+      "product": "Drupal core"
+    }
+  ],
+  "issue_pattern": "CVE IDs?:\\s*(?P<id>CVE-\\d{4}-\\d{4,})",
+  "signals": {
+    "critical": "^Drupal core - Highly critical -"
+  }
+}

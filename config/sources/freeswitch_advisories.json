@@ -1,0 +1,13 @@
+{
+  "$schema": "../../src/schema/source.schema.json",
+  "name": "freeswitch_advisories",
+  "for_products": [
+    "FreeSWITCH"
+  ],
+  "type": "github_advisories",
+  "url": "https://api.github.com/repos/signalwire/freeswitch/security-advisories",
+  "vendor": "signalwire",
+  "product": "freeswitch",
+  "poll_minutes": 30,
+  "max_pages": 5
+}

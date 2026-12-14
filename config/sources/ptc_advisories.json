@@ -1,0 +1,22 @@
+{
+  "$schema": "../../src/schema/source.schema.json",
+  "name": "ptc_advisories",
+  "for_products": [
+    "PTC Windchill / FlexPLM"
+  ],
+  "type": "text",
+  "url": "https://www.ptc.com/en/about/trust-center/advisory-center",
+  "poll_minutes": 30,
+  "products": [
+    {
+      "pattern": "^PTC Windchill and FlexPLM$",
+      "vendor": "PTC",
+      "product": "Windchill and FlexPLM"
+    }
+  ],
+  "date_format": "%m/%d/%Y",
+  "record_pattern": "Product:\\s*(?:</strong>){1,2}(?P<title>PTC Windchill and FlexPLM)(?:<strong>)?<br\\s*/>\\s*<strong>Description(?:</strong>)?:(?:</strong>)?(?:&nbsp;|\\s)*(?P<description>[^<\\n]+)</p>\\s*(?:<strong>\\s*)?<ul>\\s*<li[^>]*>Advisory ID:(?:&nbsp;|\\s)*<a [^>]*>(?P<ids>CVE-\\d{4}-\\d{4,})</a></li>\\s*<li[^>]*>Publish date:\\s*(?P<date>[^<]+)</li>",
+  "signals": {
+    "rce": "^PTC Windchill and FlexPLM (?:Critical RCE vulnerability reported in|Remote Code Execution \\(RCE\\) Vulnerability in) Windchill\\b"
+  }
+}

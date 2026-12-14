@@ -1,0 +1,71 @@
+{
+  "_help": [
+    "Back test of the WHOLE shipped catalog: every product switched on, every advisory CVE in scope.",
+    "feeds: advisory services used as the answer key. type: rss (default), cisa_kev, certfr_json, certeu_html.",
+    "relevance_keywords: an advisory CVE is 'in scope' when one of these matches its title or the text right by the CVE. Leave empty to put every advisory CVE in scope.",
+    "These keywords are deliberately separate from the product conditions, so the test does not mark its own homework.",
+    "first_update_date_in_text: the feed stamps items with their LAST update, so the earliest dated entry in the text is used as the advisory date.",
+    "Only the first four feeds hold a full year of history; the others reach back roughly two months.",
+    "compare_tier: measure this feed against the first alert at least that urgent. An exploitation catalog is not 'flagged' by an earlier, lesser alert."
+  ],
+  "title": "whole catalog",
+  "days": 365,
+  "stack_path": "../config/stack.json",
+  "cache": ".backtest-cache.pkl",
+  "report": "../reports/backtest-report-catalog.md",
+  "source_overrides": {
+    "circl_kev": {
+      "all_history": true,
+      "max_pages": 120
+    },
+    "euvd": {
+      "max_pages": 400
+    }
+  },
+  "feeds": [
+    {
+      "name": "CISA KEV catalog",
+      "url": "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json",
+      "type": "cisa_kev",
+      "compare_tier": "act_now"
+    },
+    {
+      "name": "CERT-FR alerts",
+      "url": "https://www.cert.ssi.gouv.fr/alerte/json/",
+      "type": "certfr_json"
+    },
+    {
+      "name": "CERT-EU advisories",
+      "url": "https://cert.europa.eu/publications/security-advisories/{year}",
+      "type": "certeu_html"
+    },
+    {
+      "name": "Cloudflare Zero Wire",
+      "url": "https://radar.cloudflare.com/security/zero-wire/rss",
+      "first_update_date_in_text": true
+    },
+    {
+      "name": "CISA alerts",
+      "url": "https://www.cisa.gov/cybersecurity-advisories/alerts.xml"
+    },
+    {
+      "name": "UK NCSC",
+      "url": "https://www.ncsc.gov.uk/api/1/services/v1/all-rss-feed.xml"
+    },
+    {
+      "name": "Canadian Cyber Centre",
+      "url": "https://www.cyber.gc.ca/api/cccs/rss/v1/get?feed=alerts_advisories&lang=en"
+    },
+    {
+      "name": "Cisco advisories",
+      "url": "https://sec.cloudapps.cisco.com/security/center/psirtrss20/CiscoSecurityAdvisory.xml"
+    },
+    {
+      "name": "Fortinet advisories",
+      "url": "https://filestore.fortinet.com/fortiguard/rss/ir.xml"
+    }
+  ],
+  "relevance_keywords": [],
+  "run": "*",
+  "max_cache_age_days": 2
+}

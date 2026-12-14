@@ -1,0 +1,12 @@
+{
+  "$schema": "../../src/schema/source.schema.json",
+  "name": "wordfence",
+  "type": "rss",
+  "category": "research",
+  "enabled": false,
+  "url": "https://www.wordfence.com/blog/feed/",
+  "poll_minutes": 120,
+  "issue_links": true,
+  "cve_scope": "headline",
+  "products_from": "cert_eu"
+}

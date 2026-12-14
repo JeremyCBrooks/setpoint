@@ -1,0 +1,27 @@
+{
+  "$schema": "../../src/schema/source.schema.json",
+  "name": "ibm_faspex",
+  "for_products": [
+    "IBM Aspera Faspex"
+  ],
+  "type": "json",
+  "url": "https://www.ibm.com/support/pages/securityapp/api/search?q=SSGPEF",
+  "poll_minutes": 120,
+  "products": [
+    {
+      "pattern": "^IBM Aspera Faspex$",
+      "vendor": "IBM",
+      "product": "IBM Aspera Faspex"
+    }
+  ],
+  "items_path": "results",
+  "cve_scope": "explicit",
+  "json_fields": {
+    "title": "field_product",
+    "ids": "field_cve_id",
+    "link": "field_published_url",
+    "description": "field_cvss_desc",
+    "severity": "field_cvss_base_score",
+    "date": "modified_date"
+  }
+}

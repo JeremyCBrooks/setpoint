@@ -1,0 +1,13 @@
+{
+  "$schema": "../../src/schema/source.schema.json",
+  "name": "metabase_advisories",
+  "for_products": [
+    "Metabase"
+  ],
+  "type": "github_advisories",
+  "url": "https://api.github.com/repos/metabase/metabase/security-advisories",
+  "vendor": "metabase",
+  "product": "metabase",
+  "poll_minutes": 30,
+  "max_pages": 5
+}

@@ -1,0 +1,12 @@
+{
+  "$schema": "../../src/schema/source.schema.json",
+  "name": "astro_advisories",
+  "poll_minutes": 15,
+  "type": "github_advisories",
+  "for_products": [
+    "Astro"
+  ],
+  "vendor": "withastro",
+  "product": "astro",
+  "url": "https://api.github.com/repos/withastro/astro/security-advisories"
+}

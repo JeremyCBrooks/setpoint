@@ -1,0 +1,7 @@
+{
+  "$schema": "../../src/schema/source.schema.json",
+  "name": "trailofbits",
+  "type": "rss",
+  "url": "https://blog.trailofbits.com/categories/vulnerability-disclosure/index.xml",
+  "issue_links": true
+}

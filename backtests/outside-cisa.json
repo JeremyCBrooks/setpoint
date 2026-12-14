@@ -1,0 +1,7 @@
+{
+  "$schema": "../src/schema/benchmark.schema.json",
+  "mode": "cohort",
+  "title": "EU KEV cases absent from CISA KEV",
+  "stack_path": "../tests/fixtures/critical_kev_stack.json",
+  "sample_path": "../tests/fixtures/critical_kev_outside.json"
+}

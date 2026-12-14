@@ -1,0 +1,12 @@
+{
+  "$schema": "../../src/schema/source.schema.json",
+  "name": "patchstack",
+  "type": "rss",
+  "category": "research",
+  "enabled": true,
+  "url": "https://patchstack.com/feed/1.xml",
+  "poll_minutes": 30,
+  "issue_links": true,
+  "cve_scope": "headline",
+  "products_from": "cert_eu"
+}

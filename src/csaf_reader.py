@@ -1,0 +1,197 @@
+"""CSAF 2.0 advisories from CSV, RSS or HTML indexes. Never follow publisher-provided external URLs."""
+import csv
+from io import StringIO
+import json
+import re
+import time
+from urllib.parse import urljoin, urlsplit
+from datetime import datetime, timezone
+
+from advisory_feed import CVE_RE, feed_date, item_date, rss_items
+from evidence_store import parse_dt
+import feed_io
+
+
+def labels(tree):
+    result = {}
+    def visit(branch, vendor="", product=""):
+        if branch["category"] == "vendor":
+            vendor = branch["name"]
+        if branch["category"] in ("product_name","product_family","product"):
+            product = branch["name"]
+        if "product" in branch and vendor and product:
+            result[branch["product"]["product_id"]] = (vendor,product)
+        for child in branch.get("branches",[]):
+            visit(child,vendor,product)
+    for branch in tree.get("branches",[]):
+        visit(branch)
+    for relation in tree.get("relationships",[]):
+        # A deployment identifies the installed software, not a flaw in its host.
+        product = result.get(relation.get("product_reference"))
+        if relation.get("category") == "installed_on" and product:
+            result[relation["full_product_name"]["product_id"]] = product
+    return result
+
+
+def observations(doc, link, name, fact, partial, opts=None):
+    tracking = doc["document"]["tracking"]
+    published = parse_dt(tracking["initial_release_date"])
+    updated = parse_dt(tracking["current_release_date"])
+    if not published or not updated:
+        raise ValueError("missing CSAF revision dates")
+    if doc["document"].get("category")=="csaf_informational_advisory" and not doc.get("vulnerabilities"):
+        return []
+    products = labels(doc.get("product_tree",{}))
+    facts, invalid = [], 0
+    for item in doc["vulnerabilities"]:
+        try:
+            key = item.get("cve")
+            if not key:
+                continue
+            if not CVE_RE.fullmatch(key):
+                raise ValueError("invalid CVE")
+            if "product_status" not in item:
+                facts.append(fact(name,key,[],item.get("title",""),published=published,updated=updated,link=link))
+                continue
+            status = item["product_status"]
+            errors_before = invalid
+            affected, unconfirmed = set(), set()
+            other_statuses = ("under_investigation", "known_not_affected", "fixed", "first_fixed")
+            for field in ("known_affected", "first_affected", "last_affected", *other_statuses):
+                ids = status.get(field, [])
+                if not isinstance(ids, list):
+                    invalid += 1
+                    continue
+                for ref in ids:
+                    if not isinstance(ref, str) or not ref:
+                        invalid += 1
+                    elif field in other_statuses:
+                        unconfirmed.add(ref)
+                    else:
+                        affected.add(ref)
+            if unconfirmed and not affected and invalid == errors_before:
+                # Retract only this document's earlier pairs. Do not turn a
+                # negative statement into a product match via the headline.
+                row = fact(name,key,[],published=published,updated=updated,link=link)
+                facts.append({**row, "retract_document": True})
+                continue
+            invalid += len(affected-products.keys())
+            ratings = {}
+            for entry in item.get("scores",[]):
+                for ref in entry.get("products",[]):
+                    ratings.setdefault(ref,[]).extend(entry[k] for k in ("cvss_v3","cvss_v4") if k in entry)
+            emitted = set()
+            for pid in sorted(affected & products.keys()):
+                pair = products[pid]
+                scores = ratings.get(pid)
+                if not scores and (opts or {}).get("score_by_name") and pair[1] not in products:
+                    scores = ratings.get(pair[1])
+                for score in scores or [{}]:
+                    identity = (pair,score.get("baseScore"),score.get("baseSeverity"),score.get("vectorString"))
+                    if identity in emitted:
+                        continue
+                    emitted.add(identity)
+                    facts.append(fact(name,key,[products[pid]],item.get("title") or doc["document"].get("title",""),
+                                      published=published,updated=updated,cvss=score.get("baseScore"),
+                                      severity=score.get("baseSeverity"),vector=score.get("vectorString",""),link=link))
+        except (ValueError,TypeError,KeyError,AttributeError):
+            invalid += 1
+    for row in facts:
+        row["document_scoped"] = True
+    if invalid:
+        raise partial(f"CSAF contains {invalid} unreadable issue or product entries",facts)
+    return facts
+
+
+def validate(opts):
+    mode = opts.get("index_format","csv")
+    if mode not in ("csv","rss","html"):
+        raise ValueError("index_format must be csv, rss or html")
+    for key in ("lowercase_id","score_by_name"):
+        if key in opts and not isinstance(opts[key],bool):
+            raise ValueError(f"{key} must be boolean")
+    if mode == "csv":
+        if any(k in opts for k in ("document_pattern","document_template","lowercase_id","date_format")):
+            raise ValueError("CSV uses relative paths, not document_template or date options")
+        return
+    template = opts.get("document_template")
+    if (not feed_io.https(template) or "{id}" not in urlsplit(template).path
+            or "{" in urlsplit(template).netloc or re.search("[{}]",template.replace("{id}",""))):
+        raise ValueError("document_template requires {id} in a fixed HTTPS path")
+    try:
+        pattern = re.compile(opts.get("document_pattern"),re.I)
+        if "id" not in pattern.groupindex or pattern.search("") or mode=="html" and "date" not in pattern.groupindex:
+            raise ValueError
+    except (re.error, TypeError, ValueError, OverflowError):
+        raise ValueError("document_pattern needs id and, for HTML, date groups") from None
+    if "date_format" in opts:
+        try:
+            fmt = opts["date_format"]
+            if mode!="html" or not isinstance(fmt,str) or "%Y" not in fmt:
+                raise ValueError
+            datetime.strptime(datetime(2026,2,3).strftime(fmt),fmt)
+        except (ValueError,re.error):
+            raise ValueError("date_format requires an HTML index and a four digit year") from None
+
+
+def index_entries(index,opts):
+    mode = opts.get("index_format","csv")
+    if mode=="csv":
+        for row in csv.reader(StringIO(index)):
+            if len(row)!=2 or not re.fullmatch(r"(?:[\w-]+/)*[\w.-]+\.json",row[0]):
+                yield None,None
+            else:
+                yield urljoin(opts["url"],row[0]),parse_dt(row[1])
+        return
+    pattern = re.compile(opts["document_pattern"],re.I)
+    if mode=="rss":
+        matches = ((pattern.search(text),item_date(fields)) for fields,text in rss_items(index))
+    else:
+        matches = ((m,None) for m in pattern.finditer(index))
+    for match,date in matches:
+        token = match and match.group("id")
+        if not token or not re.fullmatch(r"[a-zA-Z0-9_-][a-zA-Z0-9_.-]{0,399}",token):
+            yield None,None
+            continue
+        if mode=="html":
+            stamp = match.group("date")
+            try:
+                date = (datetime.strptime(stamp,opts["date_format"]).replace(tzinfo=timezone.utc)
+                        if opts.get("date_format") else feed_date(stamp))
+            except (ValueError,TypeError):
+                date = None
+        yield opts["document_template"].replace("{id}",token.lower() if opts.get("lowercase_id") else token),date
+
+
+def collect(opts, cutoff, timeout, fact, partial):
+    index = feed_io.read_feed(opts["url"],timeout).decode("utf-8-sig")
+    targets, errors, facts = {}, [], []
+    seen = 0
+    try:
+        for url,date in index_entries(index,opts):
+            seen += 1
+            if not url or not date:
+                errors.append("bad index row or missing document link")
+            elif date>=cutoff:
+                targets[url] = max(targets.get(url,cutoff),date)
+    except (ValueError,csv.Error) as exc:
+        errors.append(str(exc))
+    if not seen:
+        raise ValueError("empty or unrecognized CSAF index")
+    for i,url in enumerate(sorted(targets,key=targets.get,reverse=True)):
+        if i>=opts["max_pages"]:
+            errors.append("CSAF document limit reached")
+            break
+        if i:
+            time.sleep(opts["pause_seconds"])
+        try:
+            doc = json.loads(feed_io.read_feed(url,timeout))
+            facts.extend(observations(doc,url,opts["_name"],fact,partial,opts))
+        except partial as exc:
+            facts.extend(exc.facts)
+            errors.append(str(exc))
+        except Exception as exc:
+            errors.append(f"{urlsplit(url).path} ({type(exc).__name__})")
+    if errors:
+        raise partial(f"{len(errors)} CSAF problem(s). {errors[0]}",facts)
+    return facts

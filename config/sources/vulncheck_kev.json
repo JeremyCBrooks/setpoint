@@ -1,0 +1,13 @@
+{
+  "$schema": "../../src/schema/source.schema.json",
+  "name": "vulncheck_kev",
+  "type": "kev_backup",
+  "url": "https://api.vulncheck.com/v3/backup/vulncheck-kev",
+  "enabled": false,
+  "token_env": "SETPOINT_VULNCHECK_TOKEN",
+  "download_host": "serve.vulncheck.com",
+  "exploitation_source": "VulnCheck KEV",
+  "poll_minutes": 120,
+  "min_records": 1800,
+  "max_age_days": 14
+}

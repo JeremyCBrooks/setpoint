@@ -1,0 +1,12 @@
+{
+  "$schema": "../../src/schema/source.schema.json",
+  "name": "wiz",
+  "type": "rss",
+  "category": "research",
+  "enabled": false,
+  "url": "https://www.wiz.io/feed/rss.xml",
+  "poll_minutes": 30,
+  "issue_links": true,
+  "cve_scope": "headline",
+  "products_from": "cert_eu"
+}

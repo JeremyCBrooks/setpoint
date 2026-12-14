@@ -1,0 +1,1845 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://setpoint.local/schema/stack.schema.json",
+  "title": "Setpoint settings",
+  "description": "Unknown options and duplicate JSON keys are refused. Live monitoring requires an enabled source after selecting products.",
+  "type": "object",
+  "additionalProperties": false,
+  "patternProperties": {
+    "^_": {
+      "type": [
+        "string",
+        "array",
+        "object"
+      ],
+      "description": "Free-form help text; ignored by the program."
+    }
+  },
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "run": {
+      "description": "Which products you run: \"*\" for the whole catalog, or a list of product names.",
+      "oneOf": [
+        {
+          "const": "*"
+        },
+        {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "uniqueItems": true
+        }
+      ]
+    },
+    "lookback_days": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "products_path": {
+      "type": "string"
+    },
+    "rules_path": {
+      "type": "string"
+    },
+    "state_path": {
+      "type": "string",
+      "description": "Where sent alerts are remembered. Default: .setpoint-state.json"
+    },
+    "log_path": {
+      "type": "string",
+      "description": "Log of accepted alert batches by channel. Defaults to alerts.jsonl."
+    },
+    "timeout_seconds": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "delivery": {
+      "type": "object",
+      "additionalProperties": false,
+      "patternProperties": {
+        "^_": {
+          "type": [
+            "string",
+            "array",
+            "object"
+          ],
+          "description": "Free-form help text; ignored by the program."
+        }
+      },
+      "properties": {
+        "max_alerts_per_message": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "teams": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "enabled": {
+              "type": "boolean"
+            },
+            "webhook_url": {
+              "type": "string"
+            },
+            "webhook_env": {
+              "type": "string",
+              "description": "Environment variable that holds the webhook address."
+            }
+          }
+        },
+        "slack": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "enabled": {
+              "type": "boolean"
+            },
+            "webhook_url": {
+              "type": "string"
+            },
+            "webhook_env": {
+              "type": "string",
+              "description": "Environment variable that holds the webhook address."
+            }
+          }
+        },
+        "email": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "enabled": {
+              "type": "boolean"
+            },
+            "smtp_host": {
+              "type": "string"
+            },
+            "smtp_port": {
+              "type": "integer"
+            },
+            "security": {
+              "enum": [
+                "starttls",
+                "ssl",
+                "none"
+              ]
+            },
+            "username": {
+              "type": "string"
+            },
+            "password_env": {
+              "type": "string"
+            },
+            "from": {
+              "type": "string"
+            },
+            "to": {
+              "type": "array",
+              "description": "Recipients for new alerts. After partial SMTP acceptance, only refused recipients still on this list receive the retry.",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "error_reminder_hours": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "default": 24,
+          "description": "A source that stays down is announced once, then again after this many hours."
+        },
+        "heartbeat": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Daily heartbeat. If it is missing, check both the scheduler and delivery.",
+          "properties": {
+            "_help": {
+              "type": "string"
+            },
+            "enabled": {
+              "type": "boolean",
+              "default": false
+            },
+            "hour": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 23,
+              "default": 8,
+              "description": "The first heartbeat is due immediately. On later days it is due at or after this local hour."
+            },
+            "channel": {
+              "enum": [
+                "teams",
+                "slack",
+                "email"
+              ],
+              "description": "Where to send it. If this channel is not usable, any usable channel is used."
+            }
+          }
+        }
+      }
+    },
+    "sources": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "required": [
+          "type",
+          "url"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "type": {
+            "enum": [
+              "rss",
+              "cisa",
+              "html",
+              "json",
+              "catalog",
+              "euvd",
+              "cvrf",
+              "github_advisories",
+              "cve_changes",
+              "csaf",
+              "text",
+              "kev_backup",
+              "epss_csv"
+            ]
+          },
+          "url": {
+            "type": "string",
+            "pattern": "^https://"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "first_update_date_in_text": {
+            "type": "boolean"
+          },
+          "products": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "pattern",
+                "vendor",
+                "product"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "pattern": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "vendor": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "product": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "version_pattern": {
+                  "type": "string",
+                  "description": "One capture for the affected version to append to the mapped product."
+                }
+              }
+            }
+          },
+          "min_records": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "max_age_days": {
+            "type": "number",
+            "minimum": 0.01
+          },
+          "match_description": {
+            "type": "boolean"
+          },
+          "id_pattern": {
+            "type": "string"
+          },
+          "score_pattern": {
+            "type": "string"
+          },
+          "issue_links": {
+            "type": "boolean",
+            "default": false,
+            "description": "Enable identity by specific HTTPS bulletin link."
+          },
+          "selectors": {
+            "type": "object",
+            "required": [
+              "item",
+              "link",
+              "title"
+            ],
+            "additionalProperties": false,
+            "description": "One simple selector per field, scoped to a bulletin. First match wins.",
+            "properties": {
+              "item": {
+                "type": "string",
+                "pattern": "^(?:[A-Za-z][\\w-]*(?:[.#][\\w-]+|\\[[\\w-]+=[\\w -]+\\])?|[.#][\\w-]+)$"
+              },
+              "title": {
+                "type": "string",
+                "pattern": "^(?:[A-Za-z][\\w-]*(?:[.#][\\w-]+|\\[[\\w-]+=[\\w -]+\\])?|[.#][\\w-]+)$"
+              },
+              "link": {
+                "type": "string",
+                "pattern": "^(?:[A-Za-z][\\w-]*(?:[.#][\\w-]+|\\[[\\w-]+=[\\w -]+\\])?|[.#][\\w-]+)$"
+              },
+              "date": {
+                "type": "string",
+                "pattern": "^(?:[A-Za-z][\\w-]*(?:[.#][\\w-]+|\\[[\\w-]+=[\\w -]+\\])?|[.#][\\w-]+)$"
+              },
+              "description": {
+                "type": "string",
+                "pattern": "^(?:[A-Za-z][\\w-]*(?:[.#][\\w-]+|\\[[\\w-]+=[\\w -]+\\])?|[.#][\\w-]+)$"
+              },
+              "score": {
+                "type": "string",
+                "pattern": "^(?:[A-Za-z][\\w-]*(?:[.#][\\w-]+|\\[[\\w-]+=[\\w -]+\\])?|[.#][\\w-]+)$"
+              },
+              "ids": {
+                "type": "string",
+                "pattern": "^(?:[A-Za-z][\\w-]*(?:[.#][\\w-]+|\\[[\\w-]+=[\\w -]+\\])?|[.#][\\w-]+)$"
+              },
+              "severity": {
+                "type": "string",
+                "pattern": "^(?:[A-Za-z][\\w-]*(?:[.#][\\w-]+|\\[[\\w-]+=[\\w -]+\\])?|[.#][\\w-]+)$",
+                "description": "Published severity label for a single issue in a listing row."
+              }
+            }
+          },
+          "date_pattern": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Match exactly one date within the HTML date selector before parsing."
+          },
+          "date_format": {
+            "type": "string",
+            "pattern": "%Y",
+            "description": "Python strptime format with a year. Include %z for an explicit UTC offset."
+          },
+          "date_zones": {
+            "type": "object",
+            "propertyNames": {
+              "pattern": "^[a-zA-Z]+$"
+            },
+            "additionalProperties": {
+              "type": "string",
+              "pattern": "^[+-](?:[01]\\d|2[0-3])[0-5]\\d$"
+            },
+            "description": "Replace a final time zone label with its numeric offset before parsing."
+          },
+          "category": {
+            "type": "string",
+            "pattern": "^[A-Za-z][A-Za-z0-9_-]*$"
+          },
+          "products_from": {
+            "type": "string",
+            "pattern": "^[A-Za-z][A-Za-z0-9_-]*$",
+            "description": "Copy a direct mapping and append any local products. Mapping chains are invalid."
+          },
+          "signals": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string",
+              "pattern": "^[A-Za-z][A-Za-z0-9_-]*$"
+            },
+            "additionalProperties": {
+              "type": "string",
+              "minLength": 1
+            },
+            "description": "Named regular expressions reported as advisory_signals."
+          },
+          "cve_scope": {
+            "enum": [
+              "headline",
+              "primary",
+              "sentence",
+              "document",
+              "explicit"
+            ],
+            "description": "Headline uses title and permalink. Primary prefers those IDs and otherwise reads the document with issue-specific text. Sentence uses only individual body sentences naming a single distinct CVE. Document reads all references. Explicit uses json_fields.ids, selectors.ids, article_ids_pattern or rss_id_link_pattern."
+          },
+          "items_path": {
+            "type": "string",
+            "pattern": "^(?:[\\w-]+(?:\\.[\\w-]+)*)?$"
+          },
+          "json_fields": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "date": {
+                "type": "string",
+                "pattern": "^[\\w-]+(?:\\.[\\w-]+)*$"
+              },
+              "title": {
+                "type": "string",
+                "pattern": "^[\\w-]+(?:\\.[\\w-]+)*$"
+              },
+              "description": {
+                "type": "string",
+                "pattern": "^[\\w-]+(?:\\.[\\w-]+)*$"
+              },
+              "id": {
+                "type": "string",
+                "pattern": "^[\\w-]+(?:\\.[\\w-]+)*$"
+              },
+              "link": {
+                "type": "string",
+                "pattern": "^[\\w-]+(?:\\.[\\w-]+)*$"
+              },
+              "ids": {
+                "type": "string",
+                "pattern": "^[\\w-]+(?:\\.[\\w-]+)*$"
+              },
+              "next": {
+                "type": "string",
+                "pattern": "^[\\w-]+(?:\\.[\\w-]+)*$"
+              },
+              "severity": {
+                "type": "string",
+                "pattern": "^[\\w-]+(?:\\.[\\w-]+)*$"
+              },
+              "score": {
+                "type": "string",
+                "pattern": "^[\\w-]+(?:\\.[\\w-]+)*$"
+              }
+            }
+          },
+          "max_pages": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "max_articles": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "article_selector": {
+            "type": "string",
+            "pattern": "^(?:[A-Za-z][\\w-]*(?:[.#][\\w-]+)?|[.#][\\w-]+)$"
+          },
+          "archive_urls": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^https://"
+            }
+          },
+          "link_template": {
+            "type": "string",
+            "pattern": "^https://[^/]+/.*\\{id\\}.*$"
+          },
+          "rss_fields": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "title": {
+                "type": "string",
+                "pattern": "^[\\w.-]+$"
+              },
+              "id": {
+                "type": "string",
+                "pattern": "^[\\w.-]+$"
+              },
+              "description": {
+                "type": "string",
+                "pattern": "^[\\w.-]+$"
+              },
+              "link": {
+                "type": "string",
+                "pattern": "^[\\w.-]+$"
+              },
+              "date": {
+                "type": "string",
+                "pattern": "^[\\w.-]+$"
+              }
+            }
+          },
+          "https_links": {
+            "type": "boolean",
+            "default": false
+          },
+          "citation_hosts": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[a-z0-9.-]+$"
+            }
+          },
+          "all_history": {
+            "type": "boolean"
+          },
+          "record_url": {
+            "type": "string",
+            "pattern": "^https://[^/]+/[^{}]*\\{id\\}[^{}]*$"
+          },
+          "replay_from_recorded": {
+            "type": "boolean"
+          },
+          "pause_seconds": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Pause between requests to the EU database, so the service does not start refusing the tool."
+          },
+          "local_record_url": {
+            "type": "string",
+            "pattern": "^https://[^/]+/[^{}]*\\{id\\}[^{}]*$"
+          },
+          "vendor": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Local label attached to records from this source."
+          },
+          "exploitation_source": {
+            "type": "string",
+            "minLength": 1
+          },
+          "revision_pattern": {
+            "type": "string",
+            "minLength": 1
+          },
+          "product": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Local label attached to records from this source."
+          },
+          "alias_pattern": {
+            "type": "string",
+            "minLength": 1
+          },
+          "issue_pattern": {
+            "type": "string",
+            "minLength": 1
+          },
+          "for_products": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "title_pattern": {
+            "type": "string",
+            "minLength": 1
+          },
+          "reference_pattern": {
+            "type": "string",
+            "minLength": 1
+          },
+          "max_records": {
+            "type": "integer",
+            "minimum": 1,
+            "default": 60
+          },
+          "bulk_after": {
+            "type": "integer",
+            "minimum": 1,
+            "default": 30
+          },
+          "initial_hours": {
+            "description": "Hours of initial coverage and maximum age of incomplete change batches to retry.",
+            "type": "integer",
+            "minimum": 1,
+            "default": 24
+          },
+          "archive_template": {
+            "type": "string",
+            "pattern": "^https://[^/]+/.*$"
+          },
+          "archive_redirect": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9.-]+$"
+          },
+          "record_base": {
+            "type": "string",
+            "pattern": "^https://[^/]+/.*/$"
+          },
+          "index_format": {
+            "enum": [
+              "csv",
+              "rss",
+              "html"
+            ]
+          },
+          "document_template": {
+            "type": "string",
+            "pattern": "^https://[^/]+/.*\\{id\\}.*$"
+          },
+          "document_pattern": {
+            "type": "string",
+            "minLength": 1
+          },
+          "lowercase_id": {
+            "type": "boolean"
+          },
+          "score_by_name": {
+            "type": "boolean"
+          },
+          "section_suffix": {
+            "type": "string",
+            "pattern": "^#[A-Za-z0-9_-]+$"
+          },
+          "link_base": {
+            "type": "string",
+            "pattern": "^https://"
+          },
+          "date_from_article": {
+            "type": "boolean"
+          },
+          "record_pattern": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Multiline expression with title, ids and date groups. Optional severity, score and description."
+          },
+          "article_id_pattern": {
+            "type": "string",
+            "minLength": 1,
+            "description": "RSS title expression with id and optional year groups for same-origin article links."
+          },
+          "rss_id_link_pattern": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Full match for HTTPS links in the RSS description that identify the covered CVEs."
+          },
+          "article_trailing_slash": {
+            "type": "boolean",
+            "description": "Append a missing trailing slash to RSS article paths before requesting details."
+          },
+          "article_ids_pattern": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Extract explicit identifiers only from a named ids group in the RSS detail article."
+          },
+          "ssvc_provider": {
+            "type": "string",
+            "minLength": 1
+          },
+          "token_env": {
+            "type": "string",
+            "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+          },
+          "download_host": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9.-]+$"
+          }
+        },
+        "if": {
+          "properties": {
+            "type": {
+              "const": "html"
+            }
+          }
+        },
+        "then": {
+          "required": [
+            "selectors"
+          ]
+        },
+        "else": {
+          "not": {
+            "anyOf": [
+              {
+                "required": [
+                  "selectors"
+                ]
+              },
+              {
+                "required": [
+                  "date_zones"
+                ]
+              }
+            ]
+          }
+        },
+        "dependentSchemas": {
+          "date_zones": {
+            "required": [
+              "date_format"
+            ],
+            "properties": {
+              "date_format": {
+                "pattern": "%z"
+              }
+            }
+          },
+          "date_format": {
+            "properties": {
+              "type": {
+                "enum": [
+                  "html",
+                  "csaf",
+                  "text"
+                ]
+              }
+            }
+          },
+          "date_pattern": {
+            "properties": {
+              "type": {
+                "enum": [
+                  "html",
+                  "json"
+                ]
+              }
+            }
+          },
+          "link_base": {
+            "properties": {
+              "type": {
+                "enum": [
+                  "json"
+                ]
+              }
+            }
+          },
+          "section_suffix": {
+            "properties": {
+              "type": {
+                "enum": [
+                  "json"
+                ]
+              }
+            }
+          },
+          "article_id_pattern": {
+            "required": [
+              "type",
+              "article_selector",
+              "link_template"
+            ],
+            "properties": {
+              "type": {
+                "const": "rss"
+              }
+            }
+          },
+          "rss_id_link_pattern": {
+            "required": [
+              "type",
+              "cve_scope"
+            ],
+            "properties": {
+              "type": {
+                "const": "rss"
+              },
+              "cve_scope": {
+                "const": "explicit"
+              }
+            }
+          },
+          "article_trailing_slash": {
+            "required": [
+              "type",
+              "article_selector"
+            ],
+            "properties": {
+              "type": {
+                "const": "rss"
+              }
+            }
+          },
+          "article_ids_pattern": {
+            "required": [
+              "type",
+              "cve_scope",
+              "article_selector"
+            ],
+            "properties": {
+              "type": {
+                "const": "rss"
+              },
+              "cve_scope": {
+                "const": "explicit"
+              }
+            },
+            "not": {
+              "required": [
+                "rss_id_link_pattern"
+              ]
+            }
+          }
+        },
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "type": {
+                  "const": "json"
+                }
+              }
+            },
+            "else": {
+              "not": {
+                "anyOf": [
+                  {
+                    "required": [
+                      "items_path"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "json_fields"
+                    ]
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "if": {
+              "required": [
+                "cve_scope"
+              ],
+              "properties": {
+                "cve_scope": {
+                  "const": "explicit"
+                }
+              }
+            },
+            "then": {
+              "anyOf": [
+                {
+                  "required": [
+                    "selectors"
+                  ],
+                  "properties": {
+                    "selectors": {
+                      "required": [
+                        "ids"
+                      ]
+                    }
+                  }
+                },
+                {
+                  "required": [
+                    "json_fields"
+                  ],
+                  "properties": {
+                    "json_fields": {
+                      "required": [
+                        "ids"
+                      ]
+                    }
+                  }
+                },
+                {
+                  "required": [
+                    "record_pattern"
+                  ]
+                },
+                {
+                  "required": [
+                    "rss_id_link_pattern"
+                  ]
+                },
+                {
+                  "required": [
+                    "article_ids_pattern"
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "if": {
+              "required": [
+                "rss_fields"
+              ]
+            },
+            "then": {
+              "properties": {
+                "type": {
+                  "const": "rss"
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "type": {
+                  "const": "github_advisories"
+                }
+              }
+            },
+            "then": {
+              "required": [
+                "vendor",
+                "product"
+              ]
+            }
+          },
+          {
+            "if": {
+              "required": [
+                "date_from_article"
+              ],
+              "properties": {
+                "date_from_article": {
+                  "const": true
+                }
+              }
+            },
+            "then": {
+              "required": [
+                "date_pattern",
+                "article_selector"
+              ],
+              "properties": {
+                "type": {
+                  "const": "html"
+                }
+              }
+            },
+            "else": {
+              "properties": {
+                "selectors": {
+                  "required": [
+                    "date"
+                  ]
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "required": [
+                "type"
+              ],
+              "properties": {
+                "type": {
+                  "const": "text"
+                }
+              }
+            },
+            "then": {
+              "required": [
+                "record_pattern"
+              ]
+            },
+            "else": {
+              "not": {
+                "required": [
+                  "record_pattern"
+                ]
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "type": {
+                  "const": "kev_backup"
+                }
+              },
+              "required": [
+                "type"
+              ]
+            },
+            "then": {
+              "required": [
+                "token_env",
+                "download_host",
+                "exploitation_source"
+              ]
+            },
+            "else": {
+              "not": {
+                "anyOf": [
+                  {
+                    "required": [
+                      "token_env"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "download_host"
+                    ]
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "if": {
+              "required": [
+                "ssvc_provider"
+              ]
+            },
+            "then": {
+              "properties": {
+                "type": {
+                  "const": "cve_changes"
+                }
+              },
+              "required": [
+                "type",
+                "exploitation_source"
+              ]
+            }
+          }
+        ],
+        "dependentRequired": {
+          "max_articles": [
+            "article_selector"
+          ]
+        }
+      },
+      "patternProperties": {
+        "^_": {
+          "type": [
+            "string",
+            "array",
+            "object"
+          ],
+          "description": "Free-form help text; ignored by the program."
+        }
+      },
+      "properties": {
+        "circl_kev": {
+          "type": "object",
+          "properties": {
+            "enabled": {
+              "type": "boolean"
+            },
+            "max_pages": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "all_history": {
+              "type": "boolean"
+            },
+            "min_records": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "max_age_days": {
+              "type": "number",
+              "minimum": 0.01
+            },
+            "type": {
+              "const": "catalog"
+            },
+            "url": {
+              "type": "string",
+              "pattern": "^https://",
+              "default": "https://vulnerability.circl.lu/api/kev/"
+            },
+            "record_url": {
+              "type": "string",
+              "pattern": "^https://[^/]+/[^{}]*\\{id\\}[^{}]*$",
+              "default": "https://vulnerability.circl.lu/vuln/{id}"
+            },
+            "replay_from_recorded": {
+              "type": "boolean",
+              "default": false
+            }
+          },
+          "additionalProperties": false
+        },
+        "euvd": {
+          "type": "object",
+          "properties": {
+            "enabled": {
+              "type": "boolean"
+            },
+            "max_pages": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "Maximum pages per UTC update day. Incomplete results are reported."
+            },
+            "pause_seconds": {
+              "type": "number",
+              "minimum": 0,
+              "default": 0.5,
+              "description": "Pause between requests to the EU database, so the service does not start refusing the tool."
+            },
+            "min_records": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "max_age_days": {
+              "type": "number",
+              "minimum": 0.01
+            },
+            "type": {
+              "const": "euvd"
+            },
+            "url": {
+              "type": "string",
+              "pattern": "^https://",
+              "default": "https://euvdservices.enisa.europa.eu/api/search"
+            },
+            "record_url": {
+              "type": "string",
+              "pattern": "^https://[^/]+/[^{}]*\\{id\\}[^{}]*$",
+              "default": "https://www.cve.org/CVERecord?id={id}"
+            },
+            "local_record_url": {
+              "type": "string",
+              "pattern": "^https://[^/]+/[^{}]*\\{id\\}[^{}]*$",
+              "default": "https://euvd.enisa.europa.eu/vulnerability/{id}"
+            },
+            "exploitation_source": {
+              "type": "string",
+              "minLength": 1,
+              "default": "euvd"
+            },
+            "alias_pattern": {
+              "type": "string",
+              "minLength": 1,
+              "default": "GHSA-[a-z0-9]{4}-[a-z0-9]{4}-[a-z0-9]{4}"
+            },
+            "reference_pattern": {
+              "type": "string",
+              "minLength": 1,
+              "default": "https://github\\.com/[\\w.-]+/[\\w.-]+/security/advisories/GHSA-[a-z0-9]{4}-[a-z0-9]{4}-[a-z0-9]{4}"
+            }
+          },
+          "additionalProperties": false
+        },
+        "msrc": {
+          "type": "object",
+          "properties": {
+            "enabled": {
+              "type": "boolean"
+            },
+            "max_pages": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "min_records": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "max_age_days": {
+              "type": "number",
+              "minimum": 0.01
+            },
+            "vendor": {
+              "type": "string",
+              "minLength": 1,
+              "default": "Microsoft",
+              "description": "Local label attached to records from this source."
+            },
+            "type": {
+              "const": "cvrf"
+            },
+            "url": {
+              "type": "string",
+              "pattern": "^https://",
+              "default": "https://api.msrc.microsoft.com/cvrf/v3.0/updates"
+            },
+            "record_url": {
+              "type": "string",
+              "pattern": "^https://[^/]+/[^{}]*\\{id\\}[^{}]*$",
+              "default": "https://msrc.microsoft.com/update-guide/vulnerability/{id}"
+            },
+            "exploitation_source": {
+              "type": "string",
+              "minLength": 1,
+              "default": "microsoft"
+            },
+            "revision_pattern": {
+              "type": "string",
+              "minLength": 1,
+              "default": "\\b(?:observed attacks?|exploited flag|active exploitation|exploitation (?:has been |was |is )?(?:detected|observed|confirmed)|(?:being |actively )exploited|exploited in the wild)\\b"
+            }
+          },
+          "additionalProperties": false
+        },
+        "php_advisories": {
+          "type": "object",
+          "properties": {
+            "enabled": {
+              "type": "boolean"
+            },
+            "max_pages": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "min_records": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "max_age_days": {
+              "type": "number",
+              "minimum": 0.01
+            },
+            "vendor": {
+              "type": "string",
+              "minLength": 1,
+              "default": "PHP Group",
+              "description": "Local label attached to records from this source."
+            },
+            "product": {
+              "type": "string",
+              "minLength": 1,
+              "default": "PHP",
+              "description": "Local label attached to records from this source."
+            },
+            "type": {
+              "const": "github_advisories"
+            },
+            "url": {
+              "type": "string",
+              "pattern": "^https://",
+              "default": "https://api.github.com/repos/php/php-src/security-advisories"
+            }
+          },
+          "additionalProperties": false
+        },
+        "cve_publications": {
+          "type": "object",
+          "properties": {
+            "enabled": {
+              "type": "boolean"
+            },
+            "max_pages": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 3
+            },
+            "pause_seconds": {
+              "type": "number",
+              "minimum": 0,
+              "default": 0.2
+            },
+            "min_records": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "max_age_days": {
+              "type": "number",
+              "minimum": 0.01
+            },
+            "url": {
+              "type": "string",
+              "pattern": "^https://"
+            },
+            "record_url": {
+              "type": "string",
+              "pattern": "^https://[^/]+/[^{}]*\\{id\\}[^{}]*$",
+              "default": "https://www.cve.org/CVERecord?id={id}"
+            },
+            "type": {
+              "const": "cve_changes"
+            },
+            "max_records": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 60
+            },
+            "bulk_after": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 30
+            },
+            "initial_hours": {
+              "description": "Hours of initial coverage and maximum age of incomplete change batches to retry.",
+              "type": "integer",
+              "minimum": 1,
+              "default": 24
+            },
+            "archive_template": {
+              "type": "string",
+              "pattern": "^https://[^/]+/.*$"
+            },
+            "archive_redirect": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9.-]+$"
+            },
+            "record_base": {
+              "type": "string",
+              "pattern": "^https://[^/]+/.*/$"
+            },
+            "reference_pattern": {
+              "type": "string",
+              "minLength": 1,
+              "default": "https://github\\.com/[\\w.-]+/[\\w.-]+/security/advisories/GHSA-[a-z0-9]{4}-[a-z0-9]{4}-[a-z0-9]{4}"
+            },
+            "ssvc_provider": {
+              "type": "string",
+              "minLength": 1
+            },
+            "exploitation_source": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "additionalProperties": false,
+          "x-explicit": true,
+          "required": [
+            "type",
+            "url",
+            "record_base"
+          ],
+          "dependentRequired": {
+            "ssvc_provider": [
+              "exploitation_source"
+            ],
+            "exploitation_source": [
+              "ssvc_provider"
+            ]
+          }
+        },
+        "ics_advisories": {
+          "type": "object",
+          "properties": {
+            "enabled": {
+              "type": "boolean"
+            },
+            "max_pages": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 100
+            },
+            "pause_seconds": {
+              "type": "number",
+              "minimum": 0,
+              "default": 0.2
+            },
+            "min_records": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "max_age_days": {
+              "type": "number",
+              "minimum": 0.01
+            },
+            "url": {
+              "type": "string",
+              "pattern": "^https://"
+            },
+            "type": {
+              "const": "csaf"
+            },
+            "index_format": {
+              "enum": [
+                "csv",
+                "rss",
+                "html"
+              ]
+            },
+            "document_template": {
+              "type": "string",
+              "pattern": "^https://[^/]+/.*\\{id\\}.*$"
+            },
+            "document_pattern": {
+              "type": "string",
+              "minLength": 1
+            },
+            "lowercase_id": {
+              "type": "boolean"
+            },
+            "score_by_name": {
+              "type": "boolean"
+            },
+            "date_format": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "additionalProperties": false,
+          "x-explicit": true,
+          "required": [
+            "type",
+            "url"
+          ]
+        },
+        "vulncheck_kev": {
+          "type": "object",
+          "x-explicit": true,
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "url",
+            "token_env",
+            "download_host",
+            "exploitation_source"
+          ],
+          "properties": {
+            "type": {
+              "const": "kev_backup"
+            },
+            "url": {
+              "type": "string",
+              "pattern": "^https://"
+            },
+            "enabled": {
+              "type": "boolean"
+            },
+            "min_records": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "max_age_days": {
+              "type": "number",
+              "minimum": 0.01
+            },
+            "token_env": {
+              "type": "string",
+              "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+            },
+            "download_host": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9.-]+$"
+            },
+            "exploitation_source": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        },
+        "first_epss": {
+          "type": "object",
+          "x-explicit": true,
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "url"
+          ],
+          "properties": {
+            "type": {
+              "const": "epss_csv"
+            },
+            "url": {
+              "type": "string",
+              "pattern": "^https://"
+            },
+            "enabled": {
+              "type": "boolean"
+            },
+            "min_records": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "max_age_days": {
+              "type": "number",
+              "minimum": 0.01
+            }
+          }
+        }
+      }
+    },
+    "products": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/product"
+      },
+      "description": "Your own products. One with the same name as a catalog product replaces it."
+    },
+    "lock_stale_minutes": {
+      "type": "number",
+      "exclusiveMinimum": 0,
+      "default": 60,
+      "description": "Only one alerting run may happen at a time. A lock older than this many minutes is treated as left by a run that died."
+    },
+    "max_catch_up_days": {
+      "type": "number",
+      "exclusiveMinimum": 0,
+      "default": 60,
+      "description": "After a pause, how far back the tool reaches to catch up on what it missed."
+    },
+    "history_path": {
+      "type": "string",
+      "minLength": 1
+    },
+    "health_minutes": {
+      "type": "number",
+      "minimum": 1
+    },
+    "poll_minutes": {
+      "type": "object",
+      "description": "Polling interval in minutes keyed by configured source name. Unknown names are refused.",
+      "additionalProperties": {
+        "type": "number",
+        "minimum": 1
+      }
+    },
+    "available_from": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string",
+        "format": "date-time"
+      }
+    },
+    "enrichment": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "retry_minutes": {
+          "type": "number",
+          "minimum": 1
+        },
+        "max_per_run": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "refresh_minutes": {
+          "type": "number",
+          "minimum": 1
+        },
+        "url": {
+          "type": "string",
+          "pattern": "^https://[^/]+/[^{}]*\\{id\\}[^{}]*$",
+          "default": "https://cveawg.mitre.org/api/cve/{id}"
+        },
+        "record_url": {
+          "type": "string",
+          "pattern": "^https://[^/]+/[^{}]*\\{id\\}[^{}]*$",
+          "default": "https://www.cve.org/CVERecord?id={id}"
+        }
+      }
+    },
+    "sources_dir": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Directory of publication source definitions relative to this file."
+    },
+    "include_default_sources": {
+      "type": "boolean",
+      "default": true,
+      "description": "Use implicit structured readers even when absent from sources. Set false for explicit sources only."
+    }
+  },
+  "$defs": {
+    "product": {
+      "type": "object",
+      "required": [
+        "name",
+        "match"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Unique product name. This is what appears in alerts and in the run list."
+        },
+        "enabled": {
+          "type": "boolean",
+          "default": true
+        },
+        "includes": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": "Names of other products that this one is built on or ships with. Running this product switches those on too."
+        },
+        "tags": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Free-form labels that rules can test with stack.tags."
+        },
+        "euvd_vendor": {
+          "description": "Local vendor label for legacy cache coverage checks only.",
+          "oneOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "minItems": 1
+            }
+          ]
+        },
+        "note": {
+          "type": "string"
+        },
+        "match": {
+          "$ref": "#/$defs/condition",
+          "description": "When this passes for one of a flaw's vendor/product pairs, the flaw affects this product."
+        },
+        "exclude_products": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": "Skip explicitly excluded product or version labels. Other labels can still match."
+        },
+        "installed_versions": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": "Exact installed labels to compare with the version captured from an affected product."
+        },
+        "version_pattern": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Full-label regular expression with one capture group. Unknown and ambiguous labels stay in scope."
+        },
+        "possible": {
+          "$ref": "#/$defs/condition",
+          "description": "A possible product association. Only uncertain rules may fire when this is the only match."
+        }
+      },
+      "dependentRequired": {
+        "installed_versions": [
+          "version_pattern"
+        ],
+        "version_pattern": [
+          "installed_versions"
+        ]
+      }
+    },
+    "condition": {
+      "description": "Either one test {field, op, value} or a group: all / any / not. Groups nest to any depth.",
+      "oneOf": [
+        {
+          "$ref": "#/$defs/test"
+        },
+        {
+          "$ref": "#/$defs/all"
+        },
+        {
+          "$ref": "#/$defs/any"
+        },
+        {
+          "$ref": "#/$defs/not"
+        }
+      ]
+    },
+    "all": {
+      "type": "object",
+      "required": [
+        "all"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "all": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/condition"
+          },
+          "description": "Every condition in the list must pass."
+        }
+      }
+    },
+    "any": {
+      "type": "object",
+      "required": [
+        "any"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "any": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/condition"
+          },
+          "description": "At least one condition in the list must pass."
+        }
+      }
+    },
+    "not": {
+      "type": "object",
+      "required": [
+        "not"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "not": {
+          "$ref": "#/$defs/condition",
+          "description": "Passes when the inner condition fails."
+        }
+      }
+    },
+    "test": {
+      "type": "object",
+      "required": [
+        "field",
+        "op",
+        "value"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "field": {
+          "enum": [
+            "advised_at",
+            "advisory_source",
+            "confidentiality_impact",
+            "integrity_impact",
+            "availability_impact",
+            "assessment_description",
+            "attack_vector",
+            "cvss",
+            "cvss_changed_at",
+            "description",
+            "epss",
+            "exploited",
+            "exploited_at",
+            "exploited_first_at",
+            "exploited_listed_at",
+            "exploited_source_count",
+            "exploited_sources",
+            "first_seen_at",
+            "has_cve",
+            "id",
+            "in_cisa_kev",
+            "privileges_required",
+            "product",
+            "publicly_disclosed",
+            "published",
+            "ransomware",
+            "severity",
+            "sources",
+            "text",
+            "title",
+            "updated",
+            "user_interaction",
+            "vendor",
+            "verified_at",
+            "advisory_text",
+            "advisory_category",
+            "advisory_signals",
+            "advisory_id_basis",
+            "assessment_source",
+            "reported_packages"
+          ],
+          "description": "The fact to test."
+        },
+        "op": {
+          "enum": [
+            "==",
+            "!=",
+            ">",
+            ">=",
+            "<",
+            "<=",
+            "matches",
+            "contains",
+            "in",
+            "exists",
+            "within_days",
+            "older_than_days"
+          ],
+          "description": "How to compare the fact with value."
+        },
+        "value": {
+          "description": "What to compare against. Its type depends on op."
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "op": {
+                "enum": [
+                  ">",
+                  ">=",
+                  "<",
+                  "<=",
+                  "within_days",
+                  "older_than_days"
+                ]
+              }
+            },
+            "required": [
+              "op"
+            ]
+          },
+          "then": {
+            "properties": {
+              "value": {
+                "type": "number"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "op": {
+                "const": "matches"
+              }
+            },
+            "required": [
+              "op"
+            ]
+          },
+          "then": {
+            "properties": {
+              "value": {
+                "oneOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                ],
+                "description": "A regular expression (case-insensitive), or a list where any one may match."
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "op": {
+                "const": "in"
+              }
+            },
+            "required": [
+              "op"
+            ]
+          },
+          "then": {
+            "properties": {
+              "value": {
+                "type": "array"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "op": {
+                "const": "exists"
+              }
+            },
+            "required": [
+              "op"
+            ]
+          },
+          "then": {
+            "properties": {
+              "value": {
+                "type": "boolean"
+              }
+            }
+          }
+        }
+      ]
+    }
+  }
+}

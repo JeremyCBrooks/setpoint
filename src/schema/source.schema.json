@@ -1,0 +1,837 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Named source",
+  "type": "object",
+  "required": [
+    "type",
+    "url"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "type": {
+      "enum": [
+        "rss",
+        "html",
+        "json",
+        "cisa",
+        "catalog",
+        "euvd",
+        "cvrf",
+        "github_advisories",
+        "cve_changes",
+        "csaf",
+        "text",
+        "kev_backup",
+        "epss_csv"
+      ]
+    },
+    "url": {
+      "type": "string",
+      "pattern": "^https://"
+    },
+    "enabled": {
+      "type": "boolean"
+    },
+    "first_update_date_in_text": {
+      "type": "boolean"
+    },
+    "products": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "pattern",
+          "vendor",
+          "product"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "pattern": {
+            "type": "string",
+            "minLength": 1
+          },
+          "vendor": {
+            "type": "string",
+            "minLength": 1
+          },
+          "product": {
+            "type": "string",
+            "minLength": 1
+          },
+          "version_pattern": {
+            "type": "string",
+            "description": "One capture for the affected version to append to the mapped product."
+          }
+        }
+      }
+    },
+    "min_records": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "max_age_days": {
+      "type": "number",
+      "minimum": 0.01
+    },
+    "match_description": {
+      "type": "boolean"
+    },
+    "id_pattern": {
+      "type": "string"
+    },
+    "score_pattern": {
+      "type": "string"
+    },
+    "issue_links": {
+      "type": "boolean",
+      "default": false,
+      "description": "Enable identity by specific HTTPS bulletin link."
+    },
+    "selectors": {
+      "type": "object",
+      "required": [
+        "item",
+        "link",
+        "title"
+      ],
+      "additionalProperties": false,
+      "description": "One simple selector per field, scoped to a bulletin. First match wins.",
+      "properties": {
+        "item": {
+          "type": "string",
+          "pattern": "^(?:[A-Za-z][\\w-]*(?:[.#][\\w-]+|\\[[\\w-]+=[\\w -]+\\])?|[.#][\\w-]+)$"
+        },
+        "title": {
+          "type": "string",
+          "pattern": "^(?:[A-Za-z][\\w-]*(?:[.#][\\w-]+|\\[[\\w-]+=[\\w -]+\\])?|[.#][\\w-]+)$"
+        },
+        "link": {
+          "type": "string",
+          "pattern": "^(?:[A-Za-z][\\w-]*(?:[.#][\\w-]+|\\[[\\w-]+=[\\w -]+\\])?|[.#][\\w-]+)$"
+        },
+        "date": {
+          "type": "string",
+          "pattern": "^(?:[A-Za-z][\\w-]*(?:[.#][\\w-]+|\\[[\\w-]+=[\\w -]+\\])?|[.#][\\w-]+)$"
+        },
+        "description": {
+          "type": "string",
+          "pattern": "^(?:[A-Za-z][\\w-]*(?:[.#][\\w-]+|\\[[\\w-]+=[\\w -]+\\])?|[.#][\\w-]+)$"
+        },
+        "score": {
+          "type": "string",
+          "pattern": "^(?:[A-Za-z][\\w-]*(?:[.#][\\w-]+|\\[[\\w-]+=[\\w -]+\\])?|[.#][\\w-]+)$"
+        },
+        "ids": {
+          "type": "string",
+          "pattern": "^(?:[A-Za-z][\\w-]*(?:[.#][\\w-]+|\\[[\\w-]+=[\\w -]+\\])?|[.#][\\w-]+)$"
+        },
+        "severity": {
+          "type": "string",
+          "pattern": "^(?:[A-Za-z][\\w-]*(?:[.#][\\w-]+|\\[[\\w-]+=[\\w -]+\\])?|[.#][\\w-]+)$",
+          "description": "Published severity label for a single issue in a listing row."
+        }
+      }
+    },
+    "date_pattern": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Match exactly one date within the HTML date selector before parsing."
+    },
+    "date_format": {
+      "type": "string",
+      "pattern": "%Y",
+      "description": "Python strptime format with a year. Include %z for an explicit UTC offset."
+    },
+    "date_zones": {
+      "type": "object",
+      "propertyNames": {
+        "pattern": "^[a-zA-Z]+$"
+      },
+      "additionalProperties": {
+        "type": "string",
+        "pattern": "^[+-](?:[01]\\d|2[0-3])[0-5]\\d$"
+      },
+      "description": "Replace a final time zone label with its numeric offset before parsing."
+    },
+    "category": {
+      "type": "string",
+      "pattern": "^[A-Za-z][A-Za-z0-9_-]*$"
+    },
+    "products_from": {
+      "type": "string",
+      "pattern": "^[A-Za-z][A-Za-z0-9_-]*$",
+      "description": "Copy a direct mapping and append any local products. Mapping chains are invalid."
+    },
+    "signals": {
+      "type": "object",
+      "propertyNames": {
+        "type": "string",
+        "pattern": "^[A-Za-z][A-Za-z0-9_-]*$"
+      },
+      "additionalProperties": {
+        "type": "string",
+        "minLength": 1
+      },
+      "description": "Named regular expressions reported as advisory_signals."
+    },
+    "cve_scope": {
+      "enum": [
+        "headline",
+        "primary",
+        "sentence",
+        "document",
+        "explicit"
+      ],
+      "description": "Headline uses title and permalink. Primary prefers those IDs and otherwise reads the document with issue-specific text. Sentence uses only individual body sentences naming a single distinct CVE. Document reads all references. Explicit uses json_fields.ids, selectors.ids, article_ids_pattern or rss_id_link_pattern."
+    },
+    "items_path": {
+      "type": "string",
+      "pattern": "^(?:[\\w-]+(?:\\.[\\w-]+)*)?$"
+    },
+    "json_fields": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "date": {
+          "type": "string",
+          "pattern": "^[\\w-]+(?:\\.[\\w-]+)*$"
+        },
+        "title": {
+          "type": "string",
+          "pattern": "^[\\w-]+(?:\\.[\\w-]+)*$"
+        },
+        "description": {
+          "type": "string",
+          "pattern": "^[\\w-]+(?:\\.[\\w-]+)*$"
+        },
+        "id": {
+          "type": "string",
+          "pattern": "^[\\w-]+(?:\\.[\\w-]+)*$"
+        },
+        "link": {
+          "type": "string",
+          "pattern": "^[\\w-]+(?:\\.[\\w-]+)*$"
+        },
+        "ids": {
+          "type": "string",
+          "pattern": "^[\\w-]+(?:\\.[\\w-]+)*$"
+        },
+        "next": {
+          "type": "string",
+          "pattern": "^[\\w-]+(?:\\.[\\w-]+)*$"
+        },
+        "severity": {
+          "type": "string",
+          "pattern": "^[\\w-]+(?:\\.[\\w-]+)*$"
+        },
+        "score": {
+          "type": "string",
+          "pattern": "^[\\w-]+(?:\\.[\\w-]+)*$"
+        }
+      }
+    },
+    "max_pages": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "max_articles": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "article_selector": {
+      "type": "string",
+      "pattern": "^(?:[A-Za-z][\\w-]*(?:[.#][\\w-]+)?|[.#][\\w-]+)$"
+    },
+    "archive_urls": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^https://"
+      }
+    },
+    "name": {
+      "type": "string",
+      "pattern": "^[A-Za-z][A-Za-z0-9_-]*$"
+    },
+    "poll_minutes": {
+      "type": "number",
+      "minimum": 1
+    },
+    "$schema": {
+      "type": "string"
+    },
+    "link_template": {
+      "type": "string",
+      "pattern": "^https://[^/]+/.*\\{id\\}.*$"
+    },
+    "rss_fields": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "title": {
+          "type": "string",
+          "pattern": "^[\\w.-]+$"
+        },
+        "id": {
+          "type": "string",
+          "pattern": "^[\\w.-]+$"
+        },
+        "description": {
+          "type": "string",
+          "pattern": "^[\\w.-]+$"
+        },
+        "link": {
+          "type": "string",
+          "pattern": "^[\\w.-]+$"
+        },
+        "date": {
+          "type": "string",
+          "pattern": "^[\\w.-]+$"
+        }
+      }
+    },
+    "https_links": {
+      "type": "boolean",
+      "default": false
+    },
+    "citation_hosts": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^[a-z0-9.-]+$"
+      }
+    },
+    "all_history": {
+      "type": "boolean"
+    },
+    "record_url": {
+      "type": "string",
+      "pattern": "^https://[^/]+/[^{}]*\\{id\\}[^{}]*$"
+    },
+    "replay_from_recorded": {
+      "type": "boolean"
+    },
+    "pause_seconds": {
+      "type": "number",
+      "minimum": 0,
+      "description": "Pause between requests to the EU database, so the service does not start refusing the tool."
+    },
+    "local_record_url": {
+      "type": "string",
+      "pattern": "^https://[^/]+/[^{}]*\\{id\\}[^{}]*$"
+    },
+    "vendor": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Local label attached to records from this source."
+    },
+    "exploitation_source": {
+      "type": "string",
+      "minLength": 1
+    },
+    "revision_pattern": {
+      "type": "string",
+      "minLength": 1
+    },
+    "product": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Local label attached to records from this source."
+    },
+    "alias_pattern": {
+      "type": "string",
+      "minLength": 1
+    },
+    "issue_pattern": {
+      "type": "string",
+      "minLength": 1
+    },
+    "for_products": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "title_pattern": {
+      "type": "string",
+      "minLength": 1
+    },
+    "reference_pattern": {
+      "type": "string",
+      "minLength": 1
+    },
+    "max_records": {
+      "type": "integer",
+      "minimum": 1,
+      "default": 60
+    },
+    "bulk_after": {
+      "type": "integer",
+      "minimum": 1,
+      "default": 30
+    },
+    "initial_hours": {
+      "description": "Hours of initial coverage and maximum age of incomplete change batches to retry.",
+      "type": "integer",
+      "minimum": 1,
+      "default": 24
+    },
+    "archive_template": {
+      "type": "string",
+      "pattern": "^https://[^/]+/.*$"
+    },
+    "archive_redirect": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9.-]+$"
+    },
+    "record_base": {
+      "type": "string",
+      "pattern": "^https://[^/]+/.*/$"
+    },
+    "index_format": {
+      "enum": [
+        "csv",
+        "rss",
+        "html"
+      ]
+    },
+    "document_template": {
+      "type": "string",
+      "pattern": "^https://[^/]+/.*\\{id\\}.*$"
+    },
+    "document_pattern": {
+      "type": "string",
+      "minLength": 1
+    },
+    "lowercase_id": {
+      "type": "boolean"
+    },
+    "score_by_name": {
+      "type": "boolean"
+    },
+    "section_suffix": {
+      "type": "string",
+      "pattern": "^#[A-Za-z0-9_-]+$"
+    },
+    "link_base": {
+      "type": "string",
+      "pattern": "^https://"
+    },
+    "date_from_article": {
+      "type": "boolean"
+    },
+    "record_pattern": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Multiline expression with title, ids and date groups. Optional severity, score and description."
+    },
+    "article_id_pattern": {
+      "type": "string",
+      "minLength": 1,
+      "description": "RSS title expression with id and optional year groups for same-origin article links."
+    },
+    "rss_id_link_pattern": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Full match for HTTPS links in the RSS description that identify the covered CVEs."
+    },
+    "article_trailing_slash": {
+      "type": "boolean",
+      "description": "Append a missing trailing slash to RSS article paths before requesting details."
+    },
+    "article_ids_pattern": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Extract explicit identifiers only from a named ids group in the RSS detail article."
+    },
+    "ssvc_provider": {
+      "type": "string",
+      "minLength": 1
+    },
+    "token_env": {
+      "type": "string",
+      "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+    },
+    "download_host": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9.-]+$"
+    }
+  },
+  "if": {
+    "properties": {
+      "type": {
+        "const": "html"
+      }
+    }
+  },
+  "then": {
+    "required": [
+      "selectors"
+    ]
+  },
+  "else": {
+    "not": {
+      "anyOf": [
+        {
+          "required": [
+            "selectors"
+          ]
+        },
+        {
+          "required": [
+            "date_zones"
+          ]
+        }
+      ]
+    }
+  },
+  "dependentSchemas": {
+    "date_zones": {
+      "required": [
+        "date_format"
+      ],
+      "properties": {
+        "date_format": {
+          "pattern": "%z"
+        }
+      }
+    },
+    "date_format": {
+      "properties": {
+        "type": {
+          "enum": [
+            "html",
+            "csaf",
+            "text"
+          ]
+        }
+      }
+    },
+    "date_pattern": {
+      "properties": {
+        "type": {
+          "enum": [
+            "html",
+            "json"
+          ]
+        }
+      }
+    },
+    "link_base": {
+      "properties": {
+        "type": {
+          "enum": [
+            "json"
+          ]
+        }
+      }
+    },
+    "section_suffix": {
+      "properties": {
+        "type": {
+          "enum": [
+            "json"
+          ]
+        }
+      }
+    },
+    "article_id_pattern": {
+      "required": [
+        "type",
+        "article_selector",
+        "link_template"
+      ],
+      "properties": {
+        "type": {
+          "const": "rss"
+        }
+      }
+    },
+    "rss_id_link_pattern": {
+      "required": [
+        "type",
+        "cve_scope"
+      ],
+      "properties": {
+        "type": {
+          "const": "rss"
+        },
+        "cve_scope": {
+          "const": "explicit"
+        }
+      }
+    },
+    "article_trailing_slash": {
+      "required": [
+        "type",
+        "article_selector"
+      ],
+      "properties": {
+        "type": {
+          "const": "rss"
+        }
+      }
+    },
+    "article_ids_pattern": {
+      "required": [
+        "type",
+        "cve_scope",
+        "article_selector"
+      ],
+      "properties": {
+        "type": {
+          "const": "rss"
+        },
+        "cve_scope": {
+          "const": "explicit"
+        }
+      },
+      "not": {
+        "required": [
+          "rss_id_link_pattern"
+        ]
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "json"
+          }
+        }
+      },
+      "else": {
+        "not": {
+          "anyOf": [
+            {
+              "required": [
+                "items_path"
+              ]
+            },
+            {
+              "required": [
+                "json_fields"
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "cve_scope"
+        ],
+        "properties": {
+          "cve_scope": {
+            "const": "explicit"
+          }
+        }
+      },
+      "then": {
+        "anyOf": [
+          {
+            "required": [
+              "selectors"
+            ],
+            "properties": {
+              "selectors": {
+                "required": [
+                  "ids"
+                ]
+              }
+            }
+          },
+          {
+            "required": [
+              "json_fields"
+            ],
+            "properties": {
+              "json_fields": {
+                "required": [
+                  "ids"
+                ]
+              }
+            }
+          },
+          {
+            "required": [
+              "record_pattern"
+            ]
+          },
+          {
+            "required": [
+              "rss_id_link_pattern"
+            ]
+          },
+          {
+            "required": [
+              "article_ids_pattern"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "rss_fields"
+        ]
+      },
+      "then": {
+        "properties": {
+          "type": {
+            "const": "rss"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "github_advisories"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "vendor",
+          "product"
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "cve_changes"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "record_base"
+        ]
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "date_from_article"
+        ],
+        "properties": {
+          "date_from_article": {
+            "const": true
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "date_pattern",
+          "article_selector"
+        ],
+        "properties": {
+          "type": {
+            "const": "html"
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "selectors": {
+            "required": [
+              "date"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "type"
+        ],
+        "properties": {
+          "type": {
+            "const": "text"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "record_pattern"
+        ]
+      },
+      "else": {
+        "not": {
+          "required": [
+            "record_pattern"
+          ]
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "kev_backup"
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "required": [
+          "token_env",
+          "download_host",
+          "exploitation_source"
+        ]
+      },
+      "else": {
+        "not": {
+          "anyOf": [
+            {
+              "required": [
+                "token_env"
+              ]
+            },
+            {
+              "required": [
+                "download_host"
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "ssvc_provider"
+        ]
+      },
+      "then": {
+        "properties": {
+          "type": {
+            "const": "cve_changes"
+          }
+        },
+        "required": [
+          "type",
+          "exploitation_source"
+        ]
+      }
+    }
+  ],
+  "dependentRequired": {
+    "max_articles": [
+      "article_selector"
+    ]
+  }
+}

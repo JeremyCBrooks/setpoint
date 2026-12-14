@@ -1,0 +1,26 @@
+{
+  "$schema": "../../src/schema/source.schema.json",
+  "name": "solarwinds_bulletins",
+  "type": "html",
+  "for_products": [
+    "SolarWinds"
+  ],
+  "url": "https://www.solarwinds.com/trust-center/security-advisories",
+  "poll_minutes": 30,
+  "products": [
+    {
+      "pattern": "\\bSolarWinds\\b",
+      "vendor": "SolarWinds",
+      "product": "SolarWinds"
+    }
+  ],
+  "selectors": {
+    "item": "tr.group",
+    "title": "a",
+    "link": "a",
+    "date": "td.whitespace-nowrap",
+    "severity": "span"
+  },
+  "cve_scope": "headline",
+  "date_format": "%m/%d/%Y"
+}

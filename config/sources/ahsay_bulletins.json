@@ -1,0 +1,37 @@
+{
+  "$schema": "../../src/schema/source.schema.json",
+  "name": "ahsay_bulletins",
+  "for_products": [
+    "AhsayCBS"
+  ],
+  "type": "html",
+  "url": "https://www.ahsay.com/en/company/announcements",
+  "archive_urls": [
+    "https://www.ahsay.com/en/company/announcements?page=1",
+    "https://www.ahsay.com/en/company/announcements?page=2"
+  ],
+  "poll_minutes": 60,
+  "selectors": {
+    "item": "h3.post-title",
+    "title": "h3",
+    "link": "a"
+  },
+  "title_pattern": "\\bCVE-\\d{4}-",
+  "article_selector": "article",
+  "max_articles": 12,
+  "date_from_article": true,
+  "date_pattern": "^[A-Z][a-z]+ \\d{1,2}, 20\\d\\d",
+  "date_format": "%B %d, %Y",
+  "cve_scope": "headline",
+  "match_description": true,
+  "products": [
+    {
+      "pattern": "\\bAhsayCBS\\b",
+      "vendor": "Ahsay",
+      "product": "AhsayCBS"
+    }
+  ],
+  "signals": {
+    "urgent": "^(?:\\(Update\\) )?Critical Security Alert: Immediate Action Required for CVE-"
+  }
+}

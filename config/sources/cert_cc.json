@@ -1,0 +1,12 @@
+{
+  "$schema": "../../src/schema/source.schema.json",
+  "name": "cert_cc",
+  "type": "rss",
+  "category": "coordinator",
+  "enabled": true,
+  "url": "https://www.kb.cert.org/vuls/atomfeed/",
+  "poll_minutes": 30,
+  "issue_links": true,
+  "cve_scope": "document",
+  "products_from": "cert_eu"
+}

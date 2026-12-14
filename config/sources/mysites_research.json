@@ -1,0 +1,42 @@
+{
+  "$schema": "../../src/schema/source.schema.json",
+  "name": "mysites_research",
+  "for_products": [
+    "JoomShaper SP Page Builder",
+    "Joomlack Page Builder CK",
+    "iCagenda"
+  ],
+  "type": "html",
+  "url": "https://mysites.guru/blog/",
+  "poll_minutes": 30,
+  "products": [
+    {
+      "pattern": "\\bSP Page Builder\\b",
+      "vendor": "JoomShaper",
+      "product": "SP Page Builder"
+    },
+    {
+      "pattern": "\\bPage\\s*Builder CK\\b",
+      "vendor": "Joomlack",
+      "product": "Page Builder CK"
+    },
+    {
+      "pattern": "\\biCagenda\\b",
+      "vendor": "iCagenda",
+      "product": "iCagenda"
+    }
+  ],
+  "category": "research",
+  "selectors": {
+    "item": "a.blog-card",
+    "title": "h3",
+    "link": "a",
+    "date": "time",
+    "description": "p.blog-card-desc"
+  },
+  "title_pattern": "^(?=.*(?:SP Page Builder|Page\\s*Builder CK|iCagenda))(?=.*(?:zero day|file upload RCE))",
+  "article_selector": "article",
+  "max_articles": 12,
+  "issue_pattern": "(?:TL;DR\\s+|tracked as\\s+)(?P<id>CVE-\\d{4}-\\d{4,})(?: - |, )CVSS (?:\\d\\.\\d score: )?\\d+(?:\\.\\d+)?",
+  "score_pattern": "CVSS (?:\\d\\.\\d score: )?(\\d+(?:\\.\\d+)?)"
+}

@@ -1,0 +1,316 @@
+{
+  "$schema": "../src/schema/stack.schema.json",
+  "_help": [
+    "run: the products you actually run, by name, from the catalog in products.json. Use \"*\" to select all enabled products.",
+    "products: your own additions. A product here with the same name as a catalog product replaces it.",
+    "Some catalog products include others (IIS includes Windows): running one switches the others on. --check shows which.",
+    "For deployment-specific filtering, override a product and set exclude_products to regexes for affected product labels you do not run. Use anchored patterns such as ^Widget Server 2019$ to keep generic or mixed labels in scope.",
+    "Optional installed_versions and version_pattern work together. For example, [\"2022\"] and Widget Server ([0-9]{4}) accept the 2022 label. The whole label must match the pattern to exclude another version. Generic labels and ranges stay in scope.",
+    "Product definitions use the same condition language as rules.json (see its _help).",
+    "lookback_days is how far back the sources are read. Keep it at least as large as the within_days values in rules.json.",
+    "possible uses the same syntax as match for uncertain labels. Only scope uncertain rules consider those labels.",
+    "Use --watch or schedule a run every five minutes for the supplied intervals. poll_minutes controls successful source refresh intervals. Daily reconciliation requests full listings where supported. available_from bounds historical replay dates.",
+    "enrichment looks up queued public CVE IDs on CVE.org after dispatch in the same run and retries unresolved queries later. retry_minutes applies to errors, refresh_minutes to successful but inconclusive records. history_path stores local evidence and delivery attempts. --health fails after health_minutes without a completed run.",
+    "HTML sources need selectors for item, title, link (href), date (datetime or text) and optionally description. Use a tag, .class, #id, tag.class or tag#id. date_format uses strptime with %Y. date_zones maps a trailing abbreviation to an offset for %z. Dates without zones assume UTC.",
+    "RSS and HTML id_pattern identifies a bulletin without a CVE. score_pattern must capture one numeric score. Enable match_description to map body text too.",
+    "issue_links uses a specific HTTPS bulletin link as a fallback issue ID and can associate later single-CVE reports. Leave it off for feeds reusing a generic URL.",
+    "sources_dir loads named JSON files. See ../src/schema/source.schema.json for reader types and options. Publication readers support rss, html, json and text. Structured readers include catalog, cisa, euvd, cvrf, csaf, github_advisories, cve_changes, epss_csv and kev_backup. Use for_products to limit subscriptions. A product mapping can append a version with one version_pattern capture.",
+    "cve_scope selects headline (title and permalink), primary (prefer headline IDs, use item IDs and dated mentions as fallback), document (default), sentence (one distinct CVE per body sentence) or explicit (json_fields.ids, selectors.ids, article_ids_pattern or rss_id_link_pattern). signals are named regexes on advisory text. Only rules decide whether to alert.",
+    "JSON Feed is the default json layout. Set items_path and json_fields for nested results. Bound next links using max_pages. archive_urls adds fixed pages. article_selector enables same-origin detail reads up to max_articles per run.",
+    "Check edits from the project root with uv run src/setpoint.py --check."
+  ],
+
+  "run": [
+    "Windows", "SharePoint", "Exchange Server", "WordPress core",
+    "Palo Alto PAN-OS", "VMware vSphere", "GitLab"
+  ],
+
+  "lookback_days": 14,
+  "sources_dir": "sources",
+  "products_path": "products.json",
+  "rules_path": "rules.json",
+  "state_path": ".setpoint-state.json",
+  "log_path": "alerts.jsonl",
+  "timeout_seconds": 60,
+
+  "delivery": {
+    "_help": "An enabled channel needs a webhook URL or SMTP settings with a sender and recipients. Use the named environment variables for webhook URLs and the SMTP password.",
+    "max_alerts_per_message": 15,
+    "heartbeat": {
+      "_help": "The first heartbeat is due immediately. On later days it is due from this hour in local time. The named channel is preferred when available. If a message is missing, check the scheduler and delivery with --health.",
+      "enabled": true, "hour": 8, "channel": "teams"
+    },
+    "teams": { "enabled": true, "webhook_url": "", "webhook_env": "SETPOINT_TEAMS_WEBHOOK" },
+    "slack": { "enabled": true, "webhook_url": "", "webhook_env": "SETPOINT_SLACK_WEBHOOK" },
+    "email": {
+      "enabled": true,
+      "smtp_host": "",
+      "smtp_port": 587,
+      "security": "starttls",
+      "username": "",
+      "password_env": "SETPOINT_SMTP_PASSWORD",
+      "from": "",
+      "to": []
+    }
+  },
+
+  "history_path": ".setpoint-history.sqlite3",
+  "health_minutes": 60,
+  "available_from": {"previdian": "2026-11-26T10:17:05Z"},
+  "enrichment": {"enabled": true, "retry_minutes": 30, "refresh_minutes": 1440, "max_per_run": 10},
+  "include_default_sources": false,
+  "poll_minutes": {
+    "circl_kev": 15,
+    "euvd": 120,
+    "msrc": 15,
+    "php_advisories": 15,
+    "zero_wire": 30,
+    "cisco_advisories": 30,
+    "fortinet_advisories": 30,
+    "cisa": 15,
+    "cert_eu": 30,
+    "cert_eu_listing": 30,
+    "cert_fr": 30,
+    "wordpress_security": 30
+  },
+  "sources": {
+    "_help": "The EU database is queried by UTC update day. Vendor names and score filters are never sent. max_pages limits pages per day. Incomplete results raise a source warning.",
+    "_health": "min_records and max_age_days report short or stale results and keep recovery open. Omit them for sparse sources.",
+    "_labels": "msrc.vendor, php_advisories.vendor and php_advisories.product supply local labels where upstream product names are implicit. Defaults are in ../src/schema/stack.schema.json.",
+    "_rss": "RSS or Atom sources use HTTPS and case-insensitive title patterns. Unmapped entries can still join other sources by CVE. first_update_date_in_text uses the earliest dated update in the body.",
+    "cert_eu_listing": {
+      "type": "html",
+      "enabled": false,
+      "url": "https://cert.europa.eu/publications/security-advisories/2026",
+      "selectors": {
+        "item": "li.publications--list--item",
+        "title": "h3",
+        "link": "a",
+        "date": ".publications--list--item--link--date",
+        "description": "p"
+      },
+      "date_format": "%A, %B %d, %Y %I:%M:%S %p %z",
+      "date_zones": {"CET":"+0100", "CEST":"+0200"},
+      "issue_links": true
+    },
+    "circl_kev": {
+      "type": "catalog",
+      "replay_from_recorded": true,
+      "enabled": true,
+      "min_records": 1,
+      "max_age_days": 14
+    },
+    "euvd": {
+      "type": "euvd",
+      "enabled": true,
+      "min_records": 1,
+      "max_age_days": 14
+    },
+    "msrc": {
+      "type": "cvrf",
+      "enabled": true
+    },
+    "php_advisories": {
+      "type": "github_advisories",
+      "enabled": true
+    },
+    "zero_wire": {
+      "type": "rss",
+      "cve_scope": "primary",
+      "issue_links": true,
+      "enabled": true,
+      "url": "https://radar.cloudflare.com/zero-wire/rss",
+      "first_update_date_in_text": true,
+      "products": [
+        {
+          "pattern": "\\b(?:php2shell|phpaftershell|PHP (?:core|group|runtime))\\b|^PHP\\b(?![- ](?:plugin|library|application|framework))",
+          "vendor": "PHP Group",
+          "product": "PHP"
+        },
+        {
+          "pattern": "\\bFortiOS\\b|\\bFortiGate\\b",
+          "vendor": "Fortinet",
+          "product": "FortiOS"
+        },
+        {
+          "pattern": "\\bWordPress core\\b|^WordPress (?:SQL injection|remote code execution|authentication bypass|security release)\\b(?!.*\\b(?:plugin|theme)s?\\b)",
+          "vendor": "WordPress",
+          "product": "WordPress Core"
+        },
+        {
+          "pattern": "\\bMicrosoft Windows\\b",
+          "vendor": "Microsoft",
+          "product": "Windows"
+        },
+        {
+          "pattern": "\\bCisco (?:AnyConnect|Secure Client)\\b",
+          "vendor": "Cisco",
+          "product": "Cisco Secure Client"
+        },
+        {
+          "pattern": "\\bIIS\\b|HTTP\\.sys",
+          "vendor": "Microsoft",
+          "product": "IIS"
+        },
+        {
+          "pattern": "\\.NET Framework\\b",
+          "vendor": "Microsoft",
+          "product": ".NET Framework"
+        }
+      ]
+    },
+    "cisco_advisories": {
+      "type": "rss",
+      "cve_scope": "primary",
+      "issue_links": true,
+      "enabled": true,
+      "url": "https://sec.cloudapps.cisco.com/security/center/psirtrss20/CiscoSecurityAdvisory.xml",
+      "products": [
+        {
+          "pattern": "\\bCisco (?:AnyConnect|Secure Client)\\b",
+          "vendor": "Cisco",
+          "product": "Cisco Secure Client"
+        }
+      ],
+      "id_pattern": "cisco-sa-[A-Za-z0-9-]+"
+    },
+    "fortinet_advisories": {
+      "type": "rss",
+      "cve_scope": "primary",
+      "issue_links": true,
+      "enabled": true,
+      "url": "https://filestore.fortinet.com/fortiguard/rss/ir.xml",
+      "products": [
+        {
+          "pattern": "\\bFortiOS\\b|\\bFortiGate\\b",
+          "vendor": "Fortinet",
+          "product": "FortiOS"
+        }
+      ],
+      "id_pattern": "FG-IR-\\d+-\\d+",
+      "score_pattern": "CVSSv3 Score:\\s*(\\d+(?:\\.\\d+)?)",
+      "match_description": true
+    },
+    "cisa": {
+      "enabled": true,
+      "type": "cisa",
+      "url": "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json",
+      "max_age_days": 14,
+      "min_records": 1
+    },
+    "cert_eu": {
+      "type": "rss",
+      "cve_scope": "primary",
+      "issue_links": true,
+      "enabled": true,
+      "url": "https://cert.europa.eu/publications/security-advisories-rss",
+      "id_pattern": "security-advisories-\\d+",
+      "products": [
+        {
+          "pattern": "\\b(?:php2shell|phpaftershell|PHP (?:core|group|runtime))\\b|^PHP\\b(?![- ](?:plugin|library|application|framework))",
+          "vendor": "PHP Group",
+          "product": "PHP"
+        },
+        {
+          "pattern": "\\bFortiOS\\b|\\bFortiGate\\b",
+          "vendor": "Fortinet",
+          "product": "FortiOS"
+        },
+        {
+          "pattern": "\\bWordPress core\\b",
+          "vendor": "WordPress",
+          "product": "WordPress Core"
+        },
+        {
+          "pattern": "\\bMicrosoft Windows\\b",
+          "vendor": "Microsoft",
+          "product": "Windows"
+        },
+        {
+          "pattern": "\\bCisco (?:AnyConnect|Secure Client)\\b",
+          "vendor": "Cisco",
+          "product": "Cisco Secure Client"
+        },
+        {
+          "pattern": "\\bIIS\\b|HTTP\\.sys",
+          "vendor": "Microsoft",
+          "product": "IIS"
+        },
+        {
+          "pattern": "\\.NET Framework\\b",
+          "vendor": "Microsoft",
+          "product": ".NET Framework"
+        }
+      ]
+    },
+    "cert_fr": {
+      "type": "rss",
+      "cve_scope": "primary",
+      "issue_links": true,
+      "enabled": true,
+      "url": "https://cert.cyber.gouv.fr/alerte/feed/",
+      "id_pattern": "CERTFR-\\d+-ALE-\\d+",
+      "products": [
+        {
+          "pattern": "\\b(?:php2shell|phpaftershell|PHP (?:core|group|runtime))\\b|^PHP\\b(?![- ](?:plugin|library|application|framework))",
+          "vendor": "PHP Group",
+          "product": "PHP"
+        },
+        {
+          "pattern": "\\bFortiOS\\b|\\bFortiGate\\b",
+          "vendor": "Fortinet",
+          "product": "FortiOS"
+        },
+        {
+          "pattern": "\\bWordPress core\\b",
+          "vendor": "WordPress",
+          "product": "WordPress Core"
+        },
+        {
+          "pattern": "\\bMicrosoft Windows\\b",
+          "vendor": "Microsoft",
+          "product": "Windows"
+        },
+        {
+          "pattern": "\\bCisco (?:AnyConnect|Secure Client)\\b",
+          "vendor": "Cisco",
+          "product": "Cisco Secure Client"
+        },
+        {
+          "pattern": "\\bIIS\\b|HTTP\\.sys",
+          "vendor": "Microsoft",
+          "product": "IIS"
+        },
+        {
+          "pattern": "\\.NET Framework\\b",
+          "vendor": "Microsoft",
+          "product": ".NET Framework"
+        }
+      ]
+    },
+    "wordpress_security": {
+      "type": "rss",
+      "cve_scope": "primary",
+      "issue_links": true,
+      "enabled": true,
+      "url": "https://wordpress.org/news/category/security/feed/",
+      "id_pattern": "wordpress\\.org/news/\\?p=\\d+",
+      "products": [
+        {
+          "pattern": "^WordPress \\d",
+          "vendor": "WordPress",
+          "product": "WordPress Core"
+        },
+        {
+          "pattern": "^Critical PHP Security Release",
+          "vendor": "PHP Group",
+          "product": "PHP"
+        }
+      ]
+    }
+  },
+
+  "products": [
+    {"name": "WordPress plugins", "enabled": false, "tags": ["internet-facing"], "note": "Replace the placeholder with your plugin and theme names, set enabled to true, and add \"WordPress plugins\" to the run list.", "match": {"field": "product", "op": "matches", "value": ["^PUT-PLUGIN-NAME-HERE$"]}}
+  ]
+}

@@ -1,0 +1,28 @@
+{
+  "$schema": "../../src/schema/source.schema.json",
+  "name": "greynoise_remote_access",
+  "for_products": [
+    "BeyondTrust Remote Support / PRA"
+  ],
+  "type": "rss",
+  "url": "https://www.greynoise.io/blog/rss.xml",
+  "poll_minutes": 30,
+  "products": [
+    {
+      "pattern": "\\bBeyondTrust Remote Support\\b",
+      "vendor": "BeyondTrust",
+      "product": "Remote Support"
+    },
+    {
+      "pattern": "\\bPrivileged Remote Access\\b",
+      "vendor": "BeyondTrust",
+      "product": "Privileged Remote Access"
+    }
+  ],
+  "category": "research",
+  "title_pattern": "\\bBeyondTrust\\b.*\\bCVE-",
+  "match_description": true,
+  "article_selector": "div.w-richtext",
+  "max_articles": 4,
+  "issue_pattern": "(?P<id>CVE-\\d{4}-\\d{4,}), (?:(?!CVE-)[^.;]){0,140}?\\bBeyondTrust (?:Remote Support(?: and Privileged Remote Access)?|Privileged Remote Access)\\b"
+}

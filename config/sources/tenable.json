@@ -1,0 +1,13 @@
+{
+  "$schema": "../../src/schema/source.schema.json",
+  "name": "tenable",
+  "type": "rss",
+  "category": "research",
+  "enabled": true,
+  "url": "https://www.tenable.com/security/research/feed",
+  "poll_minutes": 30,
+  "issue_links": true,
+  "cve_scope": "headline",
+  "products_from": "cert_eu",
+  "id_pattern": "TRA-\\d{4}-\\d+"
+}

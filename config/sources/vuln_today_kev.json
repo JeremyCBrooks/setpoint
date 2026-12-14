@@ -1,0 +1,13 @@
+{
+  "$schema": "../../src/schema/source.schema.json",
+  "name": "vuln_today_kev",
+  "type": "rss",
+  "url": "https://vuln.today/feed.xml?kev=true",
+  "enabled": false,
+  "poll_minutes": 60,
+  "category": "trial",
+  "match_description": true,
+  "products_from": "cert_eu",
+  "min_records": 1,
+  "cve_scope": "headline"
+}

@@ -1,0 +1,13 @@
+{
+  "$schema": "../../src/schema/source.schema.json",
+  "name": "tenable_updates",
+  "type": "rss",
+  "url": "https://www.tenable.com/cve/feeds?sort=updated",
+  "enabled": false,
+  "poll_minutes": 60,
+  "category": "trial",
+  "products_from": "cert_eu",
+  "min_records": 1,
+  "cve_scope": "headline",
+  "match_description": true
+}

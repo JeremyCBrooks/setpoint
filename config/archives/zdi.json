@@ -1,0 +1,15 @@
+{
+  "$schema": "../../src/schema/source.schema.json",
+  "name": "zdi",
+  "type": "html",
+  "url": "https://www.zerodayinitiative.com/advisories/published/",
+  "selectors": {
+    "item": "tr.advisory-row",
+    "title": ".advisory-title-cell",
+    "date": "td.text-gray-400",
+    "link": "a.zdi-link",
+    "description": "tr.advisory-row"
+  },
+  "cve_scope": "document",
+  "issue_links": true
+}

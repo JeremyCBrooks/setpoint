@@ -1,0 +1,79 @@
+{
+  "$schema": "../../src/schema/source.schema.json",
+  "name": "zdi_disclosures",
+  "type": "html",
+  "for_products": [
+    "Langflow",
+    "SmarterTools SmarterMail",
+    "Oracle PeopleSoft",
+    "SharePoint",
+    "Linux kernel",
+    "Progress (MOVEit, Telerik, WS_FTP)",
+    "Windows",
+    "IIS",
+    ".NET / ASP.NET"
+  ],
+  "url": "https://www.zerodayinitiative.com/advisories/published/",
+  "poll_minutes": 30,
+  "products": [
+    {
+      "pattern": "\\bLangflow\\b",
+      "vendor": "Langflow",
+      "product": "Langflow"
+    },
+    {
+      "pattern": "\\bSmarterTools SmarterMail\\b",
+      "vendor": "SmarterTools",
+      "product": "SmarterMail"
+    },
+    {
+      "pattern": "\\bOracle PeopleSoft\\b",
+      "vendor": "Oracle",
+      "product": "PeopleSoft"
+    },
+    {
+      "pattern": "\\bMicrosoft SharePoint\\b",
+      "vendor": "Microsoft",
+      "product": "SharePoint"
+    },
+    {
+      "pattern": "\\bLinux Kernel\\b",
+      "vendor": "Linux",
+      "product": "Linux Kernel"
+    },
+    {
+      "pattern": "\\bProgress Software (?:Kemp LoadMaster|MOVEit|Telerik|WS_FTP)\\b",
+      "vendor": "Progress Software",
+      "product": "Progress Software"
+    },
+    {
+      "pattern": "^(?:\\([^()]+\\)\\s+)*Microsoft Windows\\b",
+      "vendor": "Microsoft",
+      "product": "Windows",
+      "version_pattern": "Microsoft Windows\\s+(.+)"
+    },
+    {
+      "pattern": "^(?:\\([^()]+\\)\\s+)*Microsoft (?:Windows )?(?:IIS|Internet Information Services)\\b",
+      "vendor": "Microsoft",
+      "product": "Internet Information Services"
+    },
+    {
+      "pattern": "^(?:\\([^()]+\\)\\s+)*Microsoft (?:ASP)?\\.NET\\b",
+      "vendor": "Microsoft",
+      "product": ".NET"
+    }
+  ],
+  "category": "research",
+  "issue_links": true,
+  "id_pattern": "ZDI-\\d{2}-\\d+",
+  "selectors": {
+    "item": "tr.advisory-row",
+    "title": "td.advisory-title-cell",
+    "ids": "td[data-label=CVE]",
+    "date": "td[data-label=Published]",
+    "score": "td[data-label=CVSS]",
+    "link": "a"
+  },
+  "cve_scope": "explicit",
+  "score_pattern": "^(\\d{1,2}(?:\\.\\d+)?)$"
+}

@@ -1,0 +1,19 @@
+{
+  "$schema": "../../src/schema/source.schema.json",
+  "name": "jfrog_bulletins",
+  "for_products": [
+    "JFrog Artifactory"
+  ],
+  "type": "text",
+  "url": "https://docs.jfrog.com/release-info/docs/jfrog-security-advisories.md",
+  "poll_minutes": 30,
+  "products": [
+    {
+      "pattern": "\\bArtifactory\\b",
+      "vendor": "JFrog",
+      "product": "Artifactory"
+    }
+  ],
+  "match_description": true,
+  "record_pattern": "^## (?P<ids>CVE-\\d{4}-\\d{4,})\\s*[-:]\\s*(?P<title>[^\\n]+)\\r?\\n(?:[^\\n]*\\n){3,5}\\| \\[(?P=ids)\\]\\([^)\\n]+\\) *\\| *(?P<severity>\\w+) *\\|[^|\\n]*\\| *(?P<date>[^|\\n]+)\\|[^\\n]*\\n(?:[^\\n]*\\n){3}(?P<description>[^\\n]*)"
+}

@@ -1,0 +1,13 @@
+{
+  "$schema": "../../src/schema/source.schema.json",
+  "name": "n8n_advisories",
+  "for_products": [
+    "n8n"
+  ],
+  "type": "github_advisories",
+  "url": "https://api.github.com/repos/n8n-io/n8n/security-advisories",
+  "vendor": "n8n-io",
+  "product": "n8n",
+  "poll_minutes": 30,
+  "max_pages": 5
+}

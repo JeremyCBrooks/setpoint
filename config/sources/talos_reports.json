@@ -1,0 +1,17 @@
+{
+  "$schema": "../../src/schema/source.schema.json",
+  "name": "talos_reports",
+  "type": "rss",
+  "category": "research",
+  "enabled": true,
+  "url": "https://talosintelligence.com/vulnerability_reports/feed",
+  "poll_minutes": 30,
+  "issue_links": true,
+  "cve_scope": "headline",
+  "products_from": "cert_eu",
+  "rss_fields": {
+    "id": "report_id"
+  },
+  "link_template": "https://talosintelligence.com/vulnerability_reports/{id}",
+  "id_pattern": "TALOS-\\d{4}-\\d+"
+}

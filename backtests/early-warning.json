@@ -1,0 +1,7 @@
+{
+  "$schema": "../src/schema/benchmark.schema.json",
+  "mode": "regression",
+  "stack_path": "../config/stack.json",
+  "sample_path": "../tests/fixtures/early_warnings.json",
+  "disclosures_path": "../tests/fixtures/critical_disclosures.json"
+}

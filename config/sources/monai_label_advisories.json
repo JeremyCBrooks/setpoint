@@ -1,0 +1,13 @@
+{
+  "$schema": "../../src/schema/source.schema.json",
+  "name": "monai_label_advisories",
+  "for_products": [
+    "MONAI Label"
+  ],
+  "type": "github_advisories",
+  "url": "https://api.github.com/repos/Project-MONAI/MONAILabel/security-advisories",
+  "vendor": "Project-MONAI",
+  "product": "MONAI Label",
+  "poll_minutes": 30,
+  "max_pages": 5
+}

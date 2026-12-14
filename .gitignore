@@ -1,0 +1,24 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+
+# Written by the tool beside the settings file: state, its receipt, lock and
+# temporary copy; the alert history database; the alert log
+.setpoint-state.json*
+.setpoint-history.sqlite3*
+alerts.jsonl
+
+# Back test source cache (about 40 MB, rebuilt with --refresh)
+.backtest-cache.pkl*
+
+# Local secrets and machine-specific settings
+.env
+.env.*
+.claude/settings.local.json
+
+# Editors and operating system
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

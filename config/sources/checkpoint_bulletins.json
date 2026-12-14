@@ -1,0 +1,27 @@
+{
+  "$schema": "../../src/schema/source.schema.json",
+  "name": "checkpoint_bulletins",
+  "for_products": [
+    "Check Point gateways"
+  ],
+  "type": "rss",
+  "url": "https://blog.checkpoint.com/security/feed/",
+  "poll_minutes": 30,
+  "title_pattern": "^Security Advisory\\b",
+  "article_selector": "article.post--single",
+  "match_description": true,
+  "issue_pattern": "(?P<id>CVE-\\d{4}-\\d{4,})(?:(?:(?!CVE-).){0,450}?\\s+\\d{1,2}(?:\\.\\d+)?\\s+Security (?:Gateway|Management)\\b)?",
+  "score_pattern": "\\s(\\d{1,2}(?:\\.\\d+)?)\\s+Security (?:Gateway|Management)\\b",
+  "products": [
+    {
+      "pattern": "\\d(?:\\.\\d+)?\\s+Security Gateway\\b",
+      "vendor": "Check Point",
+      "product": "Security Gateway"
+    },
+    {
+      "pattern": "\\d(?:\\.\\d+)?\\s+Security Management\\b",
+      "vendor": "Check Point",
+      "product": "Quantum Security Management"
+    }
+  ]
+}

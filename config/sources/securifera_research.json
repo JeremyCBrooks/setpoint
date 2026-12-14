@@ -1,0 +1,21 @@
+{
+  "$schema": "../../src/schema/source.schema.json",
+  "name": "securifera_research",
+  "for_products": [
+    "REDCap"
+  ],
+  "type": "rss",
+  "url": "https://www.securifera.com/feed/",
+  "poll_minutes": 30,
+  "products": [
+    {
+      "pattern": "\\bREDCap\\b",
+      "vendor": "Vanderbilt University",
+      "product": "REDCap"
+    }
+  ],
+  "category": "research",
+  "match_description": true,
+  "cve_scope": "headline",
+  "issue_links": true
+}

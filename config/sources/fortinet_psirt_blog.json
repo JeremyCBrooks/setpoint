@@ -1,0 +1,19 @@
+{
+  "$schema": "../../src/schema/source.schema.json",
+  "name": "fortinet_psirt_blog",
+  "type": "html",
+  "enabled": true,
+  "url": "https://www.fortinet.com/blog/psirt-blogs",
+  "poll_minutes": 60,
+  "issue_links": true,
+  "cve_scope": "headline",
+  "products_from": "fortinet_advisories",
+  "selectors": {
+    "item": ".b3-blog-list__post",
+    "title": "h2.b3-blog-list__title",
+    "link": "a",
+    "date": ".b3-blog-list__meta",
+    "description": "p.b3-blog-list__description"
+  },
+  "date_pattern": "[A-Za-z]+ \\d{1,2}, \\d{4}$"
+}

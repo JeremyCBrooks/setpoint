@@ -1,0 +1,23 @@
+{
+  "$schema": "../../src/schema/source.schema.json",
+  "name": "arista_security",
+  "for_products": [
+    "Arista"
+  ],
+  "type": "rss",
+  "url": "https://www.arista.com/en/support/advisories-notices/security-advisory-rss",
+  "poll_minutes": 30,
+  "products": [
+    {
+      "pattern": "^Security Advisory \\d+\\b",
+      "vendor": "Arista Networks",
+      "product": "Security advisory"
+    }
+  ],
+  "archive_urls": [
+    "https://www.arista.com/en/support/advisories-notices/security-advisory-csaf"
+  ],
+  "title_pattern": "^Security Advisory \\d+\\b",
+  "issue_pattern": "(?P<id>CVE-\\d{4}-\\d{4,})(?:\\s+CVSSv3(?:\\.\\d+)? Base Score:\\s*\\d+(?:\\.\\d+)?)?",
+  "score_pattern": "CVSSv3(?:\\.\\d+)? Base Score:\\s*(\\d+(?:\\.\\d+)?)\\b"
+}

@@ -1,0 +1,10 @@
+{
+  "$schema": "../../src/schema/source.schema.json",
+  "name": "ics_advisories",
+  "type": "csaf",
+  "enabled": true,
+  "poll_minutes": 30,
+  "max_pages": 100,
+  "pause_seconds": 0.2,
+  "url": "https://raw.githubusercontent.com/cisagov/CSAF/develop/csaf_files/OT/white/changes.csv"
+}

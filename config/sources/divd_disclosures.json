@@ -1,0 +1,33 @@
+{
+  "$schema": "../../src/schema/source.schema.json",
+  "name": "divd_disclosures",
+  "type": "html",
+  "for_products": [
+    "Zammad"
+  ],
+  "url": "https://csirt.divd.nl/cves/",
+  "poll_minutes": 30,
+  "products": [
+    {
+      "pattern": "\\bZammad\\b",
+      "vendor": "Zammad",
+      "product": "Zammad"
+    }
+  ],
+  "category": "research",
+  "title_pattern": "^CVE-\\d{4}-\\d{4,} - .*\\bZammad\\b",
+  "selectors": {
+    "item": "a",
+    "title": "a",
+    "link": "a"
+  },
+  "article_selector": "#content",
+  "date_from_article": true,
+  "date_pattern": "(?<=Date published )\\d{1,2} [a-zA-Z]{3} \\d{4} \\d\\d:\\d\\d UTC",
+  "date_format": "%d %b %Y %H:%M %z",
+  "date_zones": {
+    "UTC": "+0000"
+  },
+  "max_articles": 10,
+  "cve_scope": "headline"
+}

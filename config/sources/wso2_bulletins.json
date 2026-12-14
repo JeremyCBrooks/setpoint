@@ -1,0 +1,31 @@
+{
+  "$schema": "../../src/schema/source.schema.json",
+  "name": "wso2_bulletins",
+  "type": "json",
+  "for_products": [
+    "WSO2 API Gateway"
+  ],
+  "url": "https://security.docs.choreolabs.com/en/latest/search/search_index.json",
+  "poll_minutes": 30,
+  "products": [
+    {
+      "pattern": "\\b(?:universal |api )?gateway\\b",
+      "vendor": "WSO2",
+      "product": "WSO2 API Gateway"
+    }
+  ],
+  "items_path": "docs",
+  "json_fields": {
+    "title": "title",
+    "link": "location",
+    "description": "text",
+    "date": "text"
+  },
+  "title_pattern": "^Security Advisory WSO2-.*CVE-",
+  "date_pattern": "(?<=Published: )[A-Z][a-z]+ \\d{1,2}, \\d{4}",
+  "section_suffix": "#affected-products",
+  "cve_scope": "headline",
+  "match_description": true,
+  "score_pattern": "CVSS Score:\\s*(\\d+(?:\\.\\d+)?)",
+  "link_base": "https://security.docs.wso2.com/en/latest/"
+}

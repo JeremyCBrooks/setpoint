@@ -1,0 +1,13 @@
+{
+  "$schema": "../../src/schema/source.schema.json",
+  "name": "gitea_advisories",
+  "for_products": [
+    "Gitea"
+  ],
+  "type": "github_advisories",
+  "url": "https://api.github.com/repos/go-gitea/gitea/security-advisories",
+  "vendor": "go-gitea",
+  "product": "gitea",
+  "poll_minutes": 30,
+  "max_pages": 5
+}

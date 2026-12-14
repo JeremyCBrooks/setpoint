@@ -1,0 +1,15 @@
+{
+  "$schema": "../../src/schema/source.schema.json",
+  "name": "tenable",
+  "type": "html",
+  "url": "https://www.tenable.com/security/research",
+  "selectors": {
+    "item": "tr.u-text--sm",
+    "title": "td.views-field-title",
+    "date": "time",
+    "link": "a",
+    "description": ".views-field-field-advisory-cve-id"
+  },
+  "cve_scope": "document",
+  "issue_links": true
+}

@@ -1,0 +1,12 @@
+{
+  "$schema": "../../src/schema/source.schema.json",
+  "name": "vulners_public",
+  "type": "rss",
+  "url": "https://vulners.com/rss.xml",
+  "enabled": false,
+  "poll_minutes": 60,
+  "category": "trial",
+  "products_from": "cert_eu",
+  "min_records": 1,
+  "cve_scope": "headline"
+}
