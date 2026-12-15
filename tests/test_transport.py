@@ -456,7 +456,8 @@ class RunWiring(RunHarness, unittest.TestCase):
 
     def test_alerting_run_uses_the_configured_folder_beside_the_settings(self):
         self.configure(http_cache_path="responses")
-        self.assertEqual(self.folders(), [self.dir / "responses"])
+        # The settings folder can be reached through a link (macOS temporary folders are).
+        self.assertEqual([p.resolve() for p in self.folders()], [(self.dir / "responses").resolve()])
 
     def test_preview_and_unconfigured_runs_store_nothing(self):
         self.assertEqual(self.folders(), [None])
