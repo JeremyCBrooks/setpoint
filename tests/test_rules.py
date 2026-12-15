@@ -1403,6 +1403,61 @@ class Runs(RunHarness, unittest.TestCase):
         self.go()
         self.assertEqual([errors for _, _, errors in self.sent], [["feed: OSError: timed out"]] * 2)
 
+    # --- a waiting period keeps a failure that clears by itself out of the channel
+    GRACE = {**CommandLine.TEAMS, "error_grace_minutes": 30}
+
+    def test_a_brief_source_failure_is_not_announced_by_itself(self):
+        self.configure(self.GRACE)
+        self.facts, self.source_error = [], "timed out"
+        self.assertEqual(self.go(at=NOW), 1, "the run still reports the failure")
+        self.assertEqual(self.go(at=NOW + timedelta(minutes=29)), 1)
+        self.source_error = None
+        self.assertEqual(self.go(at=NOW + timedelta(minutes=40)), 0)
+        self.source_error = "timed out"                      # a second, separate blip starts its own wait
+        self.go(at=NOW + timedelta(minutes=45))
+        self.go(at=NOW + timedelta(minutes=74))
+        self.assertEqual(self.sent, [])
+        self.assertEqual(self.saved()["source_errors"]["names"], ["feed"], "health still sees the failing source")
+
+    def test_a_source_failure_that_lasts_is_announced_once_then_daily(self):
+        self.configure(self.GRACE)
+        self.facts, self.source_error = [], "timed out"
+        self.go(at=NOW)
+        self.go(at=NOW + timedelta(minutes=30))
+        self.assertEqual(self.sent, [("teams", [], ["feed: OSError: timed out"])])
+        self.go(at=NOW + timedelta(minutes=35))
+        self.assertEqual(len(self.sent), 1, "the same outage is not announced again straight away")
+        self.go(at=NOW + timedelta(hours=24, minutes=31))
+        self.assertEqual(len(self.sent), 2, "a day later it is repeated")
+
+    def test_a_lasting_failure_is_announced_again_until_the_message_arrives(self):
+        self.configure(self.GRACE)
+        self.facts, self.source_error = [], "timed out"
+        self.go(at=NOW)
+        self.broken_channels = {"teams"}
+        self.go(at=NOW + timedelta(minutes=30))
+        self.broken_channels = set()
+        self.go(at=NOW + timedelta(minutes=35))
+        self.assertEqual(self.sent, [("teams", [], ["feed: OSError: timed out"])])
+
+    def test_a_brief_failure_still_travels_with_a_new_alert_and_is_not_repeated(self):
+        self.configure(self.GRACE)
+        self.go(at=NOW - timedelta(days=1))                  # baseline
+        partial = sa.PartialSourceError("page 3 failed", [sa.fact("x", "CVE-2026-2", [("Acme", "Widget")], "t", cvss=9.9)])
+        send = lambda ch, alerts, errors, *r, **k: self.sent.append(("teams", [a["id"] for a in alerts], list(errors)))
+        for minutes in (0, 30):
+            with mock.patch.dict(sa.SOURCES, {"feed": mock.Mock(side_effect=partial)}, clear=True), \
+                    mock.patch.dict(sa.SENDERS, {"teams": send}), contextlib.redirect_stdout(io.StringIO()), \
+                    sa.clock_set(NOW + timedelta(minutes=minutes)):
+                sa.main([str(self.dir / "stack.json")])
+        self.assertEqual(self.sent[-1], ("teams", ["CVE-2026-2"], ["feed: page 3 failed"]))
+        self.assertEqual(len([m for m in self.sent if m[2]]), 1, "already told alongside the alert")
+
+    def test_the_waiting_period_must_be_a_number_of_minutes(self):
+        self.configure({**CommandLine.TEAMS, "error_grace_minutes": "soon"})
+        self.assertEqual(self.go("--check"), 2)
+        self.assertIn("delivery.error_grace_minutes", self.output)
+
     def test_new_alerts_always_carry_the_current_source_problems(self):
         self.facts, self.source_error = [], "timed out"
         self.go()

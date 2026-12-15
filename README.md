@@ -173,7 +173,7 @@ poll interval.
 | Watcher stops or no alerts can be sent | Run `--check` as the service account. Check selected products, enabled readers and delivery variables. Configuration and state errors stop the watcher. |
 | Missing heartbeat | Check the scheduler, `--health` and the preferred or fallback channel. Failed sends retry. |
 | Missing or unexpected alert | Run `uv run src/setpoint.py --explain CVE-2026-12345` with the issue ID. It reads live data and shows current matches, ignores and rule results. Use [local replay](docs/BACKTESTING.md#replay-local-observations) for past evidence. |
-| Incomplete source | Check the named reader and its endpoint. Other sources continue. Failed reads retry next cycle, with increasing delays if the reader stalls. |
+| Incomplete source | Check the named reader and its endpoint. Other sources continue. Failed reads retry next cycle, with increasing delays if the reader stalls. A failure is announced by itself once it has lasted `delivery.error_grace_minutes` (0 announces it at once), then again every `delivery.error_reminder_hours`. A shorter one still appears with new alerts, in the run output and in `--health`. |
 | Delivery backlog | Restore the affected channel. Accepted batches stay recorded. Partial SMTP deliveries retry only refused recipients still configured. Removing all of them leaves that retry queued. |
 
 ## Protect local data

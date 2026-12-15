@@ -652,6 +652,7 @@ def check_settings(cfg):
         number(cfg.get(name, default), name, minimum)
     number(delivery.get("max_alerts_per_message", 15), "delivery.max_alerts_per_message", 1, whole=True)
     number(delivery.get("error_reminder_hours", 24), "delivery.error_reminder_hours", 0.01)
+    number(delivery.get("error_grace_minutes", 0), "delivery.error_grace_minutes", 0)
     beat = delivery.get("heartbeat", {})
     if not isinstance(beat, dict):
         raise ConfigError("delivery.heartbeat must be an object")
@@ -2874,15 +2875,23 @@ def run_lock(path, stale_minutes):
             path.unlink(missing_ok=True)
 
 
-def due_source_notice(errors, previous, reminder_hours):
-    """Should a source failure be announced by itself? Yes when the set of failing sources changed, or when
-    the last announcement is older than reminder_hours. Otherwise a long outage would message every run."""
-    names = sorted({e.split(":")[0] for e in errors})
-    if not names:
-        return False, names
+def told_sources(previous):
+    """Failing sources the reader already knows about. Older state recorded only the names."""
+    return previous.get("announced", previous.get("names", []) if previous.get("notified_at") else [])
+
+
+def due_source_notice(errors, previous, reminder_hours, grace_minutes=0):
+    """Should a source failure be announced by itself? Only one that has lasted grace_minutes, and then when
+    the reader has not been told about it, or when the last announcement is older than reminder_hours.
+    Otherwise a failure that clears by itself, or a long outage, would message every run.
+    Returns (due, failing names, when each began failing, names that have lasted)."""
+    names, now = sorted({e.split(":")[0] for e in errors}), clock()
+    began = previous.get("since", {})
+    since = {name: began.get(name) if parse_dt(began.get(name)) else now.isoformat() for name in names}
+    lasting = [name for name in names if now - parse_dt(since[name]) >= timedelta(minutes=grace_minutes)]
     last = parse_dt(previous.get("notified_at"))
-    overdue = not last or (clock() - last) >= timedelta(hours=reminder_hours)
-    return names != previous.get("names") or overdue, names
+    overdue = not last or (now - last) >= timedelta(hours=reminder_hours)
+    return bool(lasting) and (bool(set(lasting) - set(told_sources(previous))) or overdue), names, since, lasting
 
 
 def heartbeat_channel(settings, previous, channels):
@@ -3120,8 +3129,10 @@ def dispatch_batch(conf, state, new, findings, channels, limit, timeout, keep_al
         return False
 
     journal = DeliveryJournal(conf["state_path"], record, keep_alive)
-    due, failing = due_source_notice(errors, state["source_errors"], cfg.get("delivery", {}).get("error_reminder_hours", 24))
-    unsent = set(failing) - summary.announced
+    delivery = cfg.get("delivery", {})
+    due, failing, since, lasting = due_source_notice(errors, state["source_errors"], delivery.get("error_reminder_hours", 24),
+                                                     delivery.get("error_grace_minutes", 0))
+    unsent = set(lasting) - summary.announced
     announce = errors if (new or (final and due and unsent)) else []
     pending, failures = deliver(channels, new, announce, state["pending"], tiers, limit, timeout,
                                 journal.checkpoint, journal.attempted, summary.deferred)
@@ -3164,7 +3175,9 @@ def dispatch_batch(conf, state, new, findings, channels, limit, timeout, keep_al
     record["run_failed"] = bool(not final or errors or summary.failed)
     if final:
         notified = now if summary.announced else state["source_errors"].get("notified_at")
-        record["source_errors"] = {"names": failing, "notified_at": notified} if failing else {}
+        told = (set(told_sources(state["source_errors"])) | summary.announced) & set(failing)
+        record["source_errors"] = ({"names": failing, "notified_at": notified, "since": since, "announced": sorted(told)}
+                                   if failing else {})
         record["last_run"] = now
         record.pop("baseline_silent", None)
     state.update(record, pending=pending)

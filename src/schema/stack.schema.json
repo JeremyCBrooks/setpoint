@@ -182,6 +182,12 @@
           "default": 24,
           "description": "A source that stays down is announced once, then again after this many hours."
         },
+        "error_grace_minutes": {
+          "type": "number",
+          "minimum": 0,
+          "default": 0,
+          "description": "A source failure is announced by itself only after it has lasted this many minutes. A shorter one still appears with new alerts, in the run output and in --health."
+        },
         "heartbeat": {
           "type": "object",
           "additionalProperties": false,

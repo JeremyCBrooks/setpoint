@@ -37,6 +37,7 @@
   "delivery": {
     "_help": "An enabled channel needs a webhook URL or SMTP settings with a sender and recipients. Use the named environment variables for webhook URLs and the SMTP password.",
     "max_alerts_per_message": 15,
+    "error_grace_minutes": 30,
     "heartbeat": {
       "_help": "The first heartbeat is due immediately. On later days it is due from this hour in local time. The named channel is preferred when available. If a message is missing, check the scheduler and delivery with --health.",
       "enabled": true, "hour": 8, "channel": "slack"
