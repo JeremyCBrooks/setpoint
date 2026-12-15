@@ -10,6 +10,8 @@ decide whether that evidence warrants an alert.
 The supplied [settings](../config/stack.json) combine inline `sources` with JSON files in
 `sources_dir`. With `include_default_sources` set to false, only named readers participate.
 Use `uv run src/setpoint.py --check` to see the selection for your stack.
+Setpoint reserves `cve_org` for enrichment and `Farpoint inventory` for local inventory
+diagnostics. A reader named `inventory` has its own failure notices and history.
 
 - `enabled` defaults to true. Set it to false to stop collection and exclude the reader's
   evidence from decisions. Existing delivery queues and recorded priorities are preserved.
@@ -136,6 +138,31 @@ headline alone cannot assign a score to every CVE. Rules can test `assessment_so
 and `availability_impact` from the same assessment. `reported_packages` qualifies package
 names as `source:package`. Use `signals` to expose named patterns
 as `advisory_signals`. A phrase match alone does not confirm exploitation.
+
+## Reduce repeated downloads
+
+Every read asks for gzip transfer. A run reuses one connection per host, except through a proxy.
+
+Set `http_cache_path` in the [settings](../config/stack.json) to a folder to avoid
+downloading unchanged responses. Relative paths start beside the settings file.
+`--check` rejects blank paths, embedded null characters and Windows-reserved names
+on Windows. It does not test write access. An alerting run stores each response that carries an
+`ETag` or a usable `Last-Modified` date and sends `If-None-Match` or `If-Modified-Since` on the
+next read. When the source answers that nothing changed, the reader receives the stored copy
+and evaluates it as usual.
+
+- A copy is used for at most a day. After that the response is downloaded in full, so a source
+  that wrongly reports no change is corrected within a day.
+- Only quoted entity tags, including weak tags, can revalidate a copy. A bare wildcard
+  cannot identify a version. Invalid cached validators trigger a full download.
+- `Last-Modified` counts only when it is at least a minute older than the response.
+- `Cache-Control: no-store` prevents storage and removes any existing copy, including
+  when the source returns an unchanged response.
+- Requests with a token, the daily score archive and the catalog backup are never stored.
+  The change log behind `cve_changes` is read as a stream and always downloaded.
+- `--dry-run` and `--explain` store nothing and always download in full.
+- The folder is trimmed to 256 MiB when a run ends. It holds public responses only, under
+  names that do not reveal the address. Deleting it costs one full download per source.
 
 ## Diagnose missing data
 

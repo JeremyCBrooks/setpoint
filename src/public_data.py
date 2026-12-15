@@ -79,7 +79,7 @@ def download_backup(opts, timeout):
         link = entry["url"]
         if not feed_io.https(link) or urlsplit(link).hostname != opts["download_host"].lower():
             raise ValueError("unexpected host")
-        body = feed_io.read_feed(link,timeout,limit=32*1024*1024)
+        body = feed_io.read_feed(link,timeout,limit=32*1024*1024,verbatim=True)
         if hashlib.sha256(body).hexdigest() != entry["sha256"].lower():
             raise ValueError("checksum mismatch")
     except Exception as exc:

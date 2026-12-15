@@ -251,6 +251,7 @@
     },
     "name": {
       "type": "string",
+      "not": { "const": "cve_org" },
       "pattern": "^[A-Za-z][A-Za-z0-9_-]*$"
     },
     "poll_minutes": {

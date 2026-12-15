@@ -1,8 +1,37 @@
 {
   "_scope": "Reduced historical snapshots captured 2026-12-13. 32 in-scope CISA listings plus five negative controls. MSRC records retain one affected Windows label and the published score. RSS items retain feed metadata, dated update IDs and referenced IDs. Original prose omitted. A reference alone does not establish first publication. EUVD includes four reduced vendor assessments with a single affected label, abridged impact descriptions and no later exploitation fields. Dates model publication. The first warning cannot precede installation.",
+  "_synthetic": "The fictional ingress-nginx controller issue CVE-0000-1001 should stay silent. The NGINX web server control CVE-0000-1002 should alert on the headline before catalog listing. The fictional Salesforce Formline issue CVE-0000-1003 should alert only on listing, while CVE-0000-1004 explicitly affects the WordPress plugin and should alert at disclosure.",
   "start": "2025-12-13T16:45:00+00:00",
   "end": "2026-12-13T16:45:00+00:00",
   "catalog": [
+    {
+      "cveID": "CVE-0000-1003",
+      "dateAdded": "2026-12-10",
+      "vendorProject": "Salesforce",
+      "product": "Formline",
+      "vulnerabilityName": "Synthetic cloud service advisory"
+    },
+    {
+      "cveID": "CVE-0000-1004",
+      "dateAdded": "2026-12-10",
+      "vendorProject": "Salesforce",
+      "product": "Formline for WordPress",
+      "vulnerabilityName": "Synthetic plugin advisory"
+    },
+    {
+      "cveID": "CVE-0000-1002",
+      "dateAdded": "2026-12-10",
+      "vendorProject": "F5",
+      "product": "NGINX",
+      "vulnerabilityName": "Synthetic web server advisory"
+    },
+    {
+      "cveID": "CVE-0000-1001",
+      "dateAdded": "2026-12-10",
+      "vendorProject": "Kubernetes",
+      "product": "ingress-nginx",
+      "vulnerabilityName": "Synthetic controller advisory"
+    },
     {
       "cveID": "CVE-2026-105519",
       "dateAdded": "2026-12-10",
@@ -295,6 +324,18 @@
   "items": [
     {
       "source": "zero_wire",
+      "title": "CVE-0000-1002 in NGINX web server",
+      "link": "https://example.org/server",
+      "pubDate": "Wed, 09 Dec 2026 00:00:00 GMT"
+    },
+    {
+      "source": "zero_wire",
+      "title": "CVE-0000-1001 in Kubernetes ingress-nginx",
+      "link": "https://example.org/controller",
+      "pubDate": "Wed, 09 Dec 2026 00:00:00 GMT"
+    },
+    {
+      "source": "zero_wire",
       "title": "Exploited Microsoft IIS flaw bypasses access restrictions in ASP.NET Forms authentication apps",
       "link": "https://radar.cloudflare.com/zero-wire/microsoft-iis-forms-authentication-bypass",
       "pubDate": "Fri, 11 Dec 2026 00:00:00 GMT",
@@ -336,6 +377,9 @@
   ],
   "targets": {
     "act_now": [
+      "CVE-0000-1003",
+      "CVE-0000-1004",
+      "CVE-0000-1002",
       "CVE-2008-0015",
       "CVE-2008-4250",
       "CVE-2023-36424",
@@ -372,6 +416,7 @@
       "CVE-2026-24858"
     ],
     "silent": [
+      "CVE-0000-1001",
       "CVE-2021-23758",
       "CVE-2025-68645",
       "CVE-2026-104286",
@@ -380,6 +425,9 @@
     ]
   },
   "early": {
+    "CVE-0000-1003": "2026-12-10",
+    "CVE-0000-1004": "2026-12-09",
+    "CVE-0000-1002": "2026-12-09",
     "CVE-2026-60137": "2026-07-17",
     "CVE-2026-63030": "2026-07-17",
     "CVE-2026-109618": "2026-10-21",
@@ -395,6 +443,20 @@
     "CVE-2025-61624": "2026-10-16"
   },
   "euvd": [
+    {
+      "aliases": "CVE-0000-1003",
+      "enisaIdProduct": [{"product": {"name": "Formline", "vendor": {"name": "Salesforce"}}}],
+      "datePublished": "2026-12-09T00:00:00Z",
+      "baseScore": 9.8,
+      "baseScoreVector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H"
+    },
+    {
+      "aliases": "CVE-0000-1004",
+      "enisaIdProduct": [{"product": {"name": "Formline for WordPress", "vendor": {"name": "Salesforce"}}}],
+      "datePublished": "2026-12-09T00:00:00Z",
+      "baseScore": 9.8,
+      "baseScoreVector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H"
+    },
     {
       "aliases": "CVE-2025-59718",
       "enisaIdProduct": [

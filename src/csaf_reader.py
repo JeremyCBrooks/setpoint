@@ -42,6 +42,8 @@ def observations(doc, link, name, fact, partial, opts=None):
     if doc["document"].get("category")=="csaf_informational_advisory" and not doc.get("vulnerabilities"):
         return []
     products = labels(doc.get("product_tree",{}))
+    if "vulnerabilities" not in doc and not products:
+        return []  # a title-only placeholder states no issue and no product
     facts, invalid = [], 0
     for item in doc["vulnerabilities"]:
         try:

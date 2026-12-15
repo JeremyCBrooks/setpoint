@@ -79,11 +79,16 @@ def record(path, state, findings, matches, alerts, errors, now):
             db.execute("INSERT INTO source_runs VALUES (?,?,?,?,?)",
                        (now, source, "incomplete" if bad else "ok",
                         None if bad else progress.get("count"), progress.get("success")))
+        # A subscription change can yield a decision without a new observation.
+        observed = {row["id"] for row in state.get("_inputs", ())}
         for vid, finding in findings.items():
             rows = state["evidence"][vid]
-            first = min(row["observed_at"] for row in rows)
-            db.execute("""INSERT INTO vulnerabilities VALUES (?,?,?)
-                ON CONFLICT(id) DO UPDATE SET last_seen=excluded.last_seen""", (vid, first, now))
+            if vid in observed:
+                first = finding.get("first_seen_at")
+                stamp = first.isoformat() if first else min(row["observed_at"] for row in rows)
+                db.execute("""INSERT INTO vulnerabilities VALUES (?,?,?)
+                    ON CONFLICT(id) DO UPDATE SET first_seen=min(first_seen, excluded.first_seen),
+                    last_seen=excluded.last_seen""", (vid, stamp, now))
             latest = max(row["observed_at"] for row in rows)
             db.executemany("INSERT OR IGNORE INTO product_matches VALUES (?,?,?,?,?,?)",
                            ((vid, p["name"], status, vendor, label, latest)

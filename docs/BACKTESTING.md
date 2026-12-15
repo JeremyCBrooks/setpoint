@@ -6,6 +6,10 @@ Run commands from the project root. Evaluation never sends alerts or changes liv
 state. Paths inside a definition resolve relative to its file. CLI paths start in the working
 directory.
 
+Replay uses a fixed product selection. It never reads a live Farpoint export or reconstructs
+changes to subscriptions. Use the [offline inventory checks](INVENTORY.md#offline-verification)
+to test changes to the watch list.
+
 | Question | Use | Network |
 |---|---|---|
 | Would the rules catch selected cases? | [Fixed samples](#check-fixed-samples) | Offline |
@@ -77,8 +81,9 @@ This uses a [fixed sample](../tests/fixtures/cross_stack.json) independent of de
 uv run tools/backtest.py --observed
 ```
 
-This uses the SQLite database at `history_path` and applies the current rules to recorded
-decision cycles. Use it to check when evidence was available locally. It cannot verify
+This uses the SQLite database at `history_path` and applies current rules and reader
+subscriptions to recorded decision cycles. Evidence from removed or disabled readers
+is excluded. Use it to check when evidence was available locally. It cannot verify
 delivery. History containing only revisions produces a warning about missing cycle boundaries.
 A missing or empty database is an error.
 

@@ -961,7 +961,9 @@ class Retrying(unittest.TestCase):
             code = queue.pop(0)
             if code != 200:
                 raise urllib.error.HTTPError("https://example.org/", code, "refused", {"Retry-After": "7"} if code == 429 else {}, None)
-            return io.BytesIO(b'{"ok": true}')
+            response = io.BytesIO(b'{"ok": true}')
+            response.headers = {}
+            return response
         with mock.patch.object(sa.urllib.request, "build_opener") as opener, mock.patch.object(sa.time, "sleep", sleeps.append):
             opener.return_value.open.side_effect = open_response
             try:

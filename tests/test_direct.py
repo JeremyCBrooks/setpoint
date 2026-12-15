@@ -243,6 +243,27 @@ class DirectVendors(TestCase):
         del doc["vulnerabilities"]
         self.assertEqual(cr.observations(doc,"https://example.org/report","sample",sa.fact,sa.PartialSourceError),[])
 
+    def test_placeholder_document_is_empty_but_a_missing_issue_list_is_not(self):
+        # Some publishers post a title-only placeholder for third-party flaws: no issue and no product.
+        doc=sample()
+        doc["document"]["category"]="Vendor Advisories"
+        del doc["vulnerabilities"]
+        named=json.loads(json.dumps(doc))
+        doc["product_tree"]={"branches":[]}
+        self.assertEqual(cr.observations(doc,"https://example.org/report","sample",sa.fact,sa.PartialSourceError),[])
+        # Naming products without any issue is a damaged advisory and must stay visible.
+        index=(f'<rss><channel><item><link>/bulletins/one</link><pubDate>{NOW.isoformat()}</pubDate></item>'
+               '</channel></rss>').encode()
+        for body,problem in [(doc,None),(named,"1 CSAF problem")]:
+            with self.subTest(problem=problem):
+                read=lambda url,t:index if url==self.opts["url"] else json.dumps(body).encode()
+                with patch.object(sa.feed_io,"read_feed",side_effect=read):
+                    if problem:
+                        with self.assertRaisesRegex(sa.PartialSourceError,problem):
+                            sa.src_csaf(self.opts,[],days_ago(4),1)
+                    else:
+                        self.assertEqual(sa.src_csaf(self.opts,[],days_ago(4),1),[])
+
     def test_table_cells_are_scoped_to_one_issue(self):
         opts={"type":"html","url":"https://example.org/","selectors":{"item":"tr","title":"td[label=Product]",
               "link":"a","ids":"td[label=CVE]","date":"td[label=Published]","score":"td[label=Base Score]"},

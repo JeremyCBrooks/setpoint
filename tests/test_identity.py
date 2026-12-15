@@ -14,6 +14,10 @@ RULES = [{"name":"notice", "tier":"patch_soon", "when":T("advised_at","within_da
          {"name":"urgent", "tier":"act_now", "when":T("exploited","==",True)}]
 
 
+SCORE_CHANGE = [{"name": "critical revision", "tier": "patch_soon", "when": {"all": [
+    T("cvss", ">=", 9), T("cvss_changed_at", "within_days", 14)]}}]
+
+
 def setUpModule():
     unittest.enterModuleContext(sa.clock_set(NOW))
 
@@ -40,6 +44,47 @@ class Identity(unittest.TestCase):
         for a in alerts:
             self.state["seen"][sa.alert_key(a)] = NOW.isoformat()
         return [(a["id"],a["tier"]) for a in alerts]
+
+    def test_score_increase_survives_linking_a_repository_advisory_to_an_existing_cve(self):
+        self.cfg["rules"] = SCORE_CHANGE
+        report = {"ghsa_id": "GHSA-p3m5-59mp-jv5r", "cvss": {"score": 4.1}}
+        pair = ("Acme", "Widget")
+        previous = sa.php_facts([report], days_ago(1), pair, "repo")
+        unrelated = sa.fact("catalog", A, [("Example", "Component")], cvss=9.9)
+        self.assertEqual(self.judge(previous + [unrelated]), [])
+        report.update(cve_id=A, cvss={"score": 9.5})
+        with sa.clock_set(NOW + timedelta(days=1)):
+            revised = sa.php_facts([report], NOW, pair, "repo")
+            self.assertEqual(self.judge(revised), [(A, "patch_soon")])
+
+    def test_linking_ids_does_not_refresh_an_unchanged_score_for_the_same_product(self):
+        self.cfg["rules"] = SCORE_CHANGE
+        pair = [("Acme", "Widget")]
+        original = sa.fact("repo", "GHSA-p3m5-59mp-jv5r", pair, cvss=9.5)
+        other = sa.fact("repo", A, pair, cvss=4.1)
+        self.assertEqual(self.judge([original, other]), [])
+        linked = {**original, "id": A, "aliases": [original["id"]]}
+        self.assertEqual(self.judge([linked]), [])
+
+    def test_linked_equal_scores_keep_the_recent_revision_under_either_id(self):
+        alias = "GHSA-p3m5-59mp-jv5r"
+        pair = [("Acme", "Widget")]
+        for changed, steady in ((alias, A), (A, alias)):
+            with self.subTest(changed=changed):
+                state = initial()
+                cfg = {**conf(SCORE_CHANGE, products=[]), "cfg": {"sources": {"repo": {"type": "github_advisories"}}}}
+                low = sa.fact("repo", changed, pair, cvss=4.1)
+                high = sa.fact("repo", steady, pair, cvss=9.5)
+                linked = {**high, "id": A, "aliases": [alias]}
+                for day, rows in enumerate(([low, high], [{**low, "cvss": 9.5}], [linked])):
+                    when = NOW + timedelta(days=day)
+                    with sa.clock_set(when):
+                        sa.judge(cfg, state, rows, when, day == 0, track_selection=True)
+                    state["last_run"] = when.isoformat()
+                cfg["products"] = self.cfg["products"]
+                with sa.clock_set(NOW + timedelta(days=3)):
+                    _, alerts = sa.judge(cfg, state, [], when, False, track_selection=True)
+                self.assertEqual([(a["id"], a["tier"]) for a in alerts], [(A, "patch_soon")])
 
     def test_cross_feed_repost_then_cve_then_escalation(self):
         first = self.judge(feed("https://VENDOR.example/news/item/?utm_medium=email")+feed(source="other"))
@@ -79,6 +124,7 @@ class Identity(unittest.TestCase):
             self.assertEqual(len(saved),2)
             self.assertNotEqual(saved[0]["id"],A)
             self.assertEqual(saved[1]["id"],A)
+            self.cfg["cfg"]["sources"] = {name: {"type": "rss", "url": URL} for name in ("bulletin", "second")}
             replayed = bt.replay_observed(path,self.cfg)
             self.assertEqual(list(replayed),[A])
             self.assertEqual([a["when"] for a in replayed[A]],[NOW])

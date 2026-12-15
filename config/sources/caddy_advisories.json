@@ -1,0 +1,11 @@
+{
+  "$schema": "../../src/schema/source.schema.json",
+  "name": "caddy_advisories",
+  "type": "github_advisories",
+  "for_products": ["Caddy"],
+  "vendor": "CaddyServer",
+  "product": "Caddy",
+  "url": "https://api.github.com/repos/caddyserver/caddy/security-advisories",
+  "poll_minutes": 30,
+  "max_pages": 5
+}

@@ -4,10 +4,11 @@ __pycache__/
 .venv/
 
 # Written by the tool beside the settings file: state, its receipt, lock and
-# temporary copy; the alert history database; the alert log
+# temporary copy; the alert history database; the alert log; stored source responses
 .setpoint-state.json*
 .setpoint-history.sqlite3*
 alerts.jsonl
+.setpoint-http-cache/
 
 # Back test source cache (about 40 MB, rebuilt with --refresh)
 .backtest-cache.pkl*

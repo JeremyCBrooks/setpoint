@@ -10,6 +10,7 @@ This script holds NO alert rules. It only:
 Standard library only.
 """
 import alert_history
+import inventory
 import issue_identity
 import project_layout
 import contextlib
@@ -42,7 +43,7 @@ from alert_cli import USAGE, UsageError, parse_args
 from config_keys import check_keys, unique_options
 from delivery_queue import (delivery_pages, alert_key, by_urgency, collapse_escalations, is_new,
                             queue_for, validate_delivery_state)
-from evidence_store import _since, parse_dt, reconcile_ids, remember_evidence, restore_record
+from evidence_store import _since, parse_dt, reconcile_ids, remember_evidence, restore_record, usable_evidence
 import feed_io
 import source_registry
 import publication_reader
@@ -227,7 +228,7 @@ def read_config_file(path, kind):
     return document
 
 
-def load_config(cfg_path, run=None):
+def load_config(cfg_path, run=None, *, defer_inventory=False):
     try:
         cfg = read_config_file(cfg_path, "stack")
         for key in ("products_path", "rules_path", "log_path", "state_path"):
@@ -316,12 +317,6 @@ def load_config(cfg_path, run=None):
         unknown = [n for n in run if n not in catalog]
         if unknown:
             raise ConfigError(f"'run' names products that are not defined: {', '.join(map(repr, unknown))}")
-    all_products = list(catalog.values())
-    wanted, via = included(catalog, list(catalog) if run == "*" else run)
-    products = [p for p in all_products if p.get("enabled", True) and p["name"] in wanted]
-    for p in all_products:
-        p["_on"], p["_via"] = p in products, via.get(p["name"])
-
     ignores = rules.get("ignore", [])
     if not isinstance(ignores, list):
         raise ConfigError("ignore must be a list")
@@ -361,17 +356,10 @@ def load_config(cfg_path, run=None):
         if r.get("enabled", True):
             active_rules.append(r)
 
-    if not products:
-        raise ConfigError("no product is switched on, so nothing could ever alert. Add product names to 'run' "
-                          "(or use \"*\"), or define and enable products in the stack file.")
     if not active_rules:
         raise ConfigError("no rule is enabled, so nothing could ever alert.")
     # Validate before subscription selection can disable a reader and remove its schedule.
     check_settings(cfg)
-    try:
-        source_registry.select_products(cfg, catalog, products)
-    except ValueError as exc:
-        raise ConfigError(str(exc)) from exc
     known_sources = structured_readers(cfg).keys() | cfg.get("sources", {}).keys()
     for name in cfg.get("poll_minutes", {}):
         if name not in known_sources or name.startswith("_"):
@@ -379,6 +367,58 @@ def load_config(cfg_path, run=None):
     origins = rules.get("evidence_groups", {})
     if not isinstance(origins, dict) or not all(isinstance(v, str) and v for v in origins.values()):
         raise ConfigError("evidence_groups must map catalog names to origin names")
+    conf = {"cfg": cfg, "base": base, "tiers": tiers, "rules": active_rules, "run": run,
+            "state_path": base / str(cfg.get("state_path") or ".setpoint-state.json"),
+            "log_path": base / str(cfg.get("log_path") or "alerts.jsonl"),
+            "http_cache": base / cfg["http_cache_path"] if cfg.get("http_cache_path") else None,
+            "all_products": list(catalog.values()), "all_rules": rules.get("rules", []),
+            "ignores": [ig for ig in ignores if ig.get("enabled", True)],
+            "evidence_groups": origins,
+            "escalate_only": rules.get("escalate_only", True)}
+    if "inventory" in cfg:
+        try:
+            defaults = read_config_file(project_layout.INVENTORY, "inventory")
+            conf["inventory_source"] = inventory.settings(cfg["inventory"], defaults.get("farpoint"), catalog)
+        except (OSError, ValueError) as exc:
+            raise ConfigError(f"invalid inventory configuration: {exc}") from exc
+        if defer_inventory:
+            return conf  # Real cycles must read the current state under the run lock.
+    select_products(conf)
+    return conf
+
+
+def select_products(conf, state=None, *, applied=False):
+    """Settle subscriptions once. Fixed replays never consult live sightings."""
+    cfg, run, all_products = conf["cfg"], conf["run"], conf["all_products"]
+    catalog = {p["name"]: p for p in all_products}
+    roots = list(catalog) if run == "*" else list(run)
+    if state is not None and applied:
+        roots = [name for name in state.get("judged_selection", roots) if name in catalog]
+    elif state is not None:
+        manual, _ = included(catalog, roots)
+        view = inventory.project(conf["inventory_source"], conf["base"], state.get("inventory", {}),
+                                 catalog, manual, clock())
+        conf["inventory"] = view
+        if run == "*":
+            view.notes.append('run="*" already selects the whole catalog.')
+        roots.extend(view.reasons)
+    wanted, via = included(catalog, roots)
+    products = [p for p in all_products if p.get("enabled", True) and p["name"] in wanted]
+    if "inventory" in conf and state and state.get("last_run"):
+        previous = set(state.get("judged_selection", ()))
+        current = {p["name"] for p in products}
+        for action, names in (("add", current - previous), ("remove", previous - current)):
+            if names:
+                conf["inventory"].notes.append(f"Would {action}: " + ", ".join(sorted(names)))
+    for p in all_products:
+        p["_on"], p["_via"] = p in products, via.get(p["name"])
+    if not products and not applied:
+        raise ConfigError("no product is switched on, so nothing could ever alert. Add product names to 'run' "
+                          "(or use \"*\"), or define and enable products in the stack file.")
+    try:
+        source_registry.select_products(cfg, catalog, products)
+    except ValueError as exc:
+        raise ConfigError(str(exc)) from exc
     stack_names = {p.get("name") for p in cfg.get("products", [])}
     warnings = [f"Product {name!r} is part of {by!r}, which you run, but it is switched off (enabled is false), "
                 f"so flaws filed under {name!r} cannot alert."
@@ -387,18 +427,24 @@ def load_config(cfg_path, run=None):
                 f"({'enabled is false' if not p.get('enabled', True) else 'it is not in the run list'}), so it cannot alert."
                 for p in all_products if p["name"] in stack_names and not p["_on"]]
     lookback = cfg.get("lookback_days", 14)
-    for r in active_rules:
+    for r in conf["rules"]:
         longest = max(windows(r["when"]), default=0)
         if longest > lookback:
             warnings.append(f"Rule {r['name']!r} tests a window of {longest:g} days, but the sources are only read "
                             f"{lookback:g} days back (lookback_days), so the rule cannot see the older part.")
-    return {"cfg": cfg, "base": base, "tiers": tiers, "products": products, "rules": active_rules, "warnings": warnings,
-            "state_path": base / str(cfg.get("state_path") or ".setpoint-state.json"),
-            "log_path": base / str(cfg.get("log_path") or "alerts.jsonl"),
-            "all_products": all_products, "all_rules": rules.get("rules", []),
-            "ignores": [ig for ig in ignores if ig.get("enabled", True)],
-            "evidence_groups": origins,
-            "escalate_only": rules.get("escalate_only", True)}
+    conf.update(products=products, warnings=warnings)
+
+
+def selection_reason(conf, product):
+    name = product["name"]
+    reasons = []
+    if conf["run"] == "*" or name in conf["run"]:
+        reasons.append("run list")
+    if product["_via"]:
+        reasons.append(f"part of {product['_via']}, which you run")
+    if "inventory" in conf:
+        reasons.append(conf["inventory"].reason(name))
+    return " / ".join(filter(None, reasons))
 
 
 def included(catalog, run):
@@ -456,6 +502,8 @@ def check_settings(cfg):
     number(cfg.get("health_minutes", 60), "health_minutes", 1)
     if "history_path" in cfg and (not isinstance(cfg["history_path"], str) or not cfg["history_path"].strip()):
         raise ConfigError("history_path needs a file name")
+    if "http_cache_path" in cfg and not feed_io.valid_cache_folder(cfg["http_cache_path"]):
+        raise ConfigError("http_cache_path needs a valid folder name")
     for name in ("url", "record_url"):
         if name in enrichment:
             check_url_template(enrichment[name], "enrichment." + name)
@@ -471,6 +519,9 @@ def check_settings(cfg):
             raise ValueError("invalid structured reader profiles")
     except (OSError, ValueError, KeyError, TypeError) as exc:
         raise ConfigError(f"Cannot load source vocabulary: {exc}") from exc
+    for name in ("cve_org", inventory.ERROR_SOURCE):
+        if name in sources:
+            raise ConfigError(f"sources.{name} is reserved. Choose another reader name.")
     for key, opts in sources.items():
         if key.startswith("_"):
             continue
@@ -1390,7 +1441,7 @@ def src_backup(opts,products,cutoff,timeout):
 def src_scores(opts,products,cutoff,timeout):
     if "_ids" not in opts:
         raise ValueError("daily scores require a local issue index and cannot reconstruct earlier scores")
-    body = feed_io.read_feed(opts["url"],timeout,same_host_redirect=True)
+    body = feed_io.read_feed(opts["url"],timeout,same_host_redirect=True,verbatim=True)
     return public_data.score_facts(body,opts,clock(),fact,PartialSourceError)
 
 
@@ -1517,7 +1568,7 @@ def derive(m):
     return m
 
 
-def observe(findings, memory, now, baseline, products):
+def observe(findings, memory, now, baseline, products=(), *, conf=None, rule_time=None):
     """Replace the sources' claims about WHEN with what the tool itself has seen, and update its memory.
 
     memory = {"listings": {catalog: {flaw id: date first seen, or None for 'old, date unknown'}},
@@ -1529,13 +1580,14 @@ def observe(findings, memory, now, baseline, products):
       3. as NOW, when the tool should have seen it before and did not: either the catalog's complete list
          was already known, or the flaw itself was seen earlier without this listing;
       4. otherwise by the claim, or NOW if there is none (better an alert than a silent miss).
-    Scores are tracked the same way for flaws that affect the user's products: cvss_changed_at is set when a
-    flaw the tool already knew gets a different score."""
+    Track score revisions even before subscription. Only an earlier product match counts as
+    prior knowledge when dating a new listing from a partial catalog."""
+    if conf is None:
+        conf = {"products": products}
     listings, flaws = memory["listings"], memory["flaws"]
     new_catalogs = {c for f in findings.values() for c in f["exploited_sources"]} - set(listings)
     for f in findings.values():
-        known_flaw = f["id"] in flaws
-        since = {}
+        known_flaw = "first_seen_at" in flaws.get(f["id"], {})
         for catalog in f["exploited_sources"]:
             book = listings.setdefault(catalog, {})
             claimed = f["exploited_since"].get(catalog)
@@ -1550,30 +1602,56 @@ def observe(findings, memory, now, baseline, products):
             if when and when > now:
                 when = now      # a listing cannot have begun after the tool saw it
             book[f["id"]] = when.isoformat() if when else None
-            if when:
-                since[catalog] = when
-        f["exploited_since"] = since
-        if not since:
-            f["exploited_first_at"] = None
-        if matched_products(f, products):
-            rec = flaws.get(f["id"])
-            if rec is None:
-                rec = flaws[f["id"]] = {"cvss": f["cvss"], "cvss_changed_at": None, "first_seen_at": now.isoformat()}
-            elif f["cvss"] is not None and f["cvss"] != rec.get("cvss"):
-                rec.update(cvss=f["cvss"], cvss_changed_at=now.isoformat())
-            f["cvss_changed_at"], f["first_seen_at"] = parse_dt(rec["cvss_changed_at"]), parse_dt(rec["first_seen_at"])
-            track_ratings(f, rec, now)
-        derive(f)
+        track_ratings(f, flaws, now)
+        prepare_finding(f, memory, conf, now, rule_time or now)
     return findings
+
+
+def prepare_finding(f, memory, conf, now, rule_time, added=None):
+    """Restore local dates and grouped origins before any product conditions run."""
+    vid = f["id"]
+    for catalog in f["exploited_sources"]:
+        book = memory["listings"].get(catalog, {})
+        if vid in book:
+            when = parse_dt(book[vid])
+            if when:
+                f["exploited_since"][catalog] = when
+            else:
+                f["exploited_since"].pop(catalog, None)
+    if not f["exploited_since"]:
+        f["exploited_first_at"] = None
+    derive(f)
+    group_origins(f, conf)
+    f["rule_time"] = min([rule_time] + [r["_rule_time"] for r in f["records"] if "_rule_time" in r])
+    rec = memory["flaws"].get(vid, {})
+    first = parse_dt(memory.get("first_observed", {}).get(vid))
+    previous = parse_dt(rec.get("first_seen_at"))
+    if not first:
+        first = min((r["observed_at"] for r in f["records"] if r.get("observed_at")), default=now)
+    f["first_seen_at"] = min(first, previous) if previous else first
+    restore_ratings(f, rec)
+    with clock_set(f["rule_time"]):
+        if added is not None and not any(product_evidence(f, added)):
+            return None
+        if matched_products(f, conf["products"]):
+            memory["flaws"].setdefault(vid, {})["first_seen_at"] = f["first_seen_at"].isoformat()
+            if vid in memory.get("unresolved", {}):
+                f["verified_at"] = now
+    return f
 
 
 def rating_key(source, pair, catalogs):
     return json.dumps([source, pair, catalogs])
 
 
-def track_ratings(finding, memory, now):
+def track_ratings(finding, flaws, now):
     """A score revision for one product cannot refresh an older score for another."""
-    history = memory.setdefault("ratings", {})
+    score = finding["cvss"]
+    rec = flaws.setdefault(finding["id"], {})
+    previous_score = rec.setdefault("cvss", score)
+    if score is not None and score != previous_score:
+        rec.update(cvss=score, cvss_changed_at=now.isoformat())
+    history = rec.setdefault("ratings", {})
     scores = {}
     for row in finding["records"]:
         for pair in row["pairs"] or [("", "")]:
@@ -1585,11 +1663,17 @@ def track_ratings(finding, memory, now):
         previous = history.get(key)
         history[key] = {str(v): (previous.get(str(v), now.isoformat()) if previous is not None else None)
                         for v in values}
+
+
+def restore_ratings(finding, rec):
+    """Rechecking stored evidence cannot create a score change."""
+    finding["cvss_changed_at"] = parse_dt(rec.get("cvss_changed_at"))
+    history = rec.get("ratings", {})
     for assessment in finding["assessments"]:
         changes = {}
         for pair in assessment["_rated_pairs"] or [("", "")]:
             key = rating_key(assessment["assessment_source"],pair,assessment["_catalogs"])
-            changes[json.dumps(pair)] = parse_dt(history[key].get(str(assessment["cvss"])))
+            changes[json.dumps(pair)] = parse_dt(history.get(key, {}).get(str(assessment["cvss"])))
         assessment["_changes"] = changes
 
 
@@ -1791,6 +1875,8 @@ def explain(vid, findings, conf, errors=()):
     for h in hits:
         name = h["product"]["name"]
         print(f"  {name}: {h['status']}")
+        if "inventory" in conf:
+            print("    Watched via", selection_reason(conf, h["product"]))
         if h["ignored_by"]:
             print(f"  {name:<34} IGNORED by {h['ignored_by']}: no rule is applied")
         else:
@@ -2080,6 +2166,14 @@ def watch(args, minutes):
         return 0
 
 
+def require_readers(cfg):
+    readers = enabled_readers(cfg)
+    if not readers:
+        raise ConfigError("No enabled source for the selected products. Check sources, sources_dir, "
+                          "include_default_sources and for_products.")
+    return readers
+
+
 def main(argv=None, *, on_complete=None):
     argv = sys.argv[1:] if argv is None else list(argv)
     if hasattr(sys.stdout, "reconfigure"):
@@ -2092,12 +2186,18 @@ def main(argv=None, *, on_complete=None):
     if "--help" in flags:
         print(USAGE)
         return 0
+    snapshot = None
     try:
-        conf = load_config(Path(cfg_file) if cfg_file else project_layout.SETTINGS)
-        readers = enabled_readers(conf["cfg"])
-        if not readers and "--test" not in flags:
-            raise ConfigError("No enabled source for the selected products. Check sources, sources_dir, "
-                              "include_default_sources and for_products.")
+        conf = load_config(Path(cfg_file) if cfg_file else project_layout.SETTINGS, defer_inventory=True)
+        if "inventory_source" in conf and flags and "--test" not in flags:
+            # Project and inspect one consistent snapshot, even if the watcher commits meanwhile.
+            snapshot = load_state(conf["state_path"])
+            select_products(conf, snapshot, applied="--health" in flags)
+        if "--test" not in flags and "products" in conf:
+            readers = require_readers(conf["cfg"])
+    except StateError as e:
+        print(f"State file problem: {e}")
+        return 2
     except ConfigError as e:
         print(f"Configuration problem: {e}")
         return 2
@@ -2115,17 +2215,19 @@ def main(argv=None, *, on_complete=None):
         print("Watching for scheduled polls. Press Ctrl+C to stop.")
         return watch([cfg_file] if cfg_file else [], interval)
     if "--health" in flags:
-        result = health(conf)
+        result = health(conf, snapshot)
         if not channels:
             print("No usable delivery channel is configured.")
             return 1
         return result
     if "--check" in flags:
         print("Configuration is valid.")
+        if "inventory" in conf:
+            conf["inventory"].report()
         print(f"Products ({len(conf['products'])} enabled of {len(conf['all_products'])}):")
         for p in conf["all_products"]:
             if p["_on"] or len(conf["all_products"]) <= 25:
-                why = f"  (part of {p['_via']}, which you run)" if p["_on"] and p["_via"] else ""
+                why = f"  ({selection_reason(conf, p)})" if p["_on"] else ""
                 print(f"  {'on ' if p['_on'] else 'off'} {p['name']}  tags={p.get('tags', [])}{why}")
         if len(conf["all_products"]) > 25:
             print("  (catalog products that are not switched on are not listed)")
@@ -2164,9 +2266,15 @@ def main(argv=None, *, on_complete=None):
         return 1
     try:
         if not real_run:
-            return investigate(conf, explain_id, timeout)
-        with run_lock(Path(str(state_path) + ".lock"), cfg.get("lock_stale_minutes", 60)) as lock:
+            # A preview reuses connections but stores nothing, so it always shows a full download.
+            with feed_io.session():
+                return investigate(conf, explain_id, timeout, snapshot)
+        with run_lock(Path(str(state_path) + ".lock"), cfg.get("lock_stale_minutes", 60)) as lock, \
+                feed_io.session(conf["http_cache"]):
             return alert_run(conf, channels, limit, timeout, lock.refresh, on_complete=on_complete)
+    except ConfigError as e:
+        print(f"Configuration problem: {e}")
+        return 2
     except LostLock:
         print("Stopped after losing the run lock. Check the delivery queue and last accepted batch.")
         return 1
@@ -2449,10 +2557,58 @@ def collect(conf, timeout, cutoff, full, state=None):
     return facts, errors
 
 
-def judge(conf, state, facts, rule_time, baseline):
+def stored_finding(conf, state, vid, now, rule_time, options, added=None):
+    rows = (restore_record(row) for row in state["evidence"].get(vid, ()))
+    finding = combine(r for r in rows if usable_evidence(r, now, options, explicit=True)).get(vid)
+    if finding:
+        return prepare_finding(finding, state, conf, now, rule_time, added)
+
+
+def revisit_selection(conf, state, findings, now, rule_time, options):
+    """Revisit untouched issues once on expansion. Never insert a synthetic observation."""
+    watched = sorted(p["name"] for p in conf["products"])
+    previous = set(state.get("judged_selection", ()))
+    added = set(watched) - previous
+    state["judged_selection"] = watched
+    context = state["_decision"]
+    context["watched"] = watched
+    # A checkpointed startup batch can precede the first completed run.
+    if not added or not (previous or state.get("last_run")):
+        return
+    context["selection_added"] = sorted(added)
+    products = [p for p in conf["products"] if p["name"] in added]
+    for vid in state["evidence"]:
+        if vid in findings:
+            continue
+        stored = stored_finding(conf, state, vid, now, rule_time, options, products)
+        if stored:
+            findings[vid] = stored
+
+
+def subscribed_sources(cfg, reporting=()):
+    """Only live collection can supply additional reader names, never recorded inputs."""
+    sources = cfg.get("sources", {})
+    names = set(enabled_readers(cfg))
+    if cfg.get("include_default_sources", True):
+        names.update(row["sources"][0] for row in reporting)
+    names.discard("cve_org")
+    options = {name: sources.get(name, {}) for name in names if sources.get(name, {}).get("enabled", True)}
+    enrichment = cfg.get("enrichment", {})
+    if enrichment.get("enabled"):
+        options["cve_org"] = enrichment
+    return options
+
+
+def judge(conf, state, facts, rule_time, baseline, *, track_selection=False, explain_id=None, subscriptions=None):
     """Reconcile current observations with earlier evidence before checking the rules."""
     now = clock()
+    cfg = conf.get("cfg", {})
     facts = list(facts)
+    if subscriptions is None and (track_selection or explain_id or not cfg.get("include_default_sources", True)):
+        subscriptions = subscribed_sources(cfg, facts)
+    if subscriptions is not None:
+        # Removed readers must not establish aliases or first observations during replay.
+        facts = [row for row in facts if row["sources"][0] in subscriptions]
     state["_inputs"] = []
     state["_decision"] = {
         "at": now.isoformat(), "baseline": baseline, "rule_time": rule_time.isoformat(),
@@ -2463,20 +2619,23 @@ def judge(conf, state, facts, rule_time, baseline):
     if conf["escalate_only"]:
         for batch in state.get("pending", {}).values():
             collapse_escalations(batch, conf["tiers"])
-    cfg = conf.get("cfg", {})
-    options = cfg.get("sources")
-    if not cfg.get("include_default_sources",True):
-        options = {**(options or {}), "cve_org":cfg.get("enrichment",{"enabled":False})}
-    rows = remember_evidence(state, facts, now, options, explicit=not cfg.get("include_default_sources",True))
-    findings = observe(combine(rows), state, now, baseline, conf["products"])
+    options = subscriptions if subscriptions is not None else cfg.get("sources")
+    findings = combine(remember_evidence(state, facts, now, options, explicit=subscriptions is not None))
+    observe(findings, state, now, baseline, conf=conf, rule_time=rule_time)
+    if explain_id:
+        vid = issue_identity.resolve(state["aliases"], explain_id)
+        if vid.upper() in state["evidence"]:
+            vid = vid.upper()
+        if vid not in findings:
+            stored = stored_finding(conf, state, vid, now, rule_time, options)
+            if stored:
+                print("Using stored evidence. This issue was absent from the current responses.")
+                findings[vid] = stored
+    if track_selection:
+        revisit_selection(conf, state, findings, now, rule_time, options)
     groups = {}
     for vid, finding in findings.items():
-        since = min([rule_time] + [r["_rule_time"] for r in finding["records"] if "_rule_time" in r])
-        group_origins(finding, conf)
-        if vid in state.get("unresolved", {}) and matched_products(finding, conf["products"]):
-            finding["verified_at"] = now
-        finding["rule_time"] = since
-        groups.setdefault(since, {})[vid] = finding
+        groups.setdefault(finding["rule_time"], {})[vid] = finding
     alerts = []
     for since, group in groups.items():
         with clock_set(since):
@@ -2516,14 +2675,19 @@ def first_run_policy(alerts, tiers, state, now):
     return send
 
 
-def investigate(conf, explain_id, timeout):
+def investigate(conf, explain_id, timeout, state=None):
     """--dry-run and --explain: look, but send nothing and remember nothing."""
-    state = load_state(conf["state_path"])   # read before the slow fetch; this copy is never written back
+    if state is None:
+        state = load_state(conf["state_path"])
     cutoff, full, rule_time, baseline = plan(conf, state)
     # A read-only inspection must not look empty simply because a poll is not due.
     conf = {**conf, "cfg": {**conf["cfg"], "poll_minutes": {}}}
     facts, errors = collect(conf, timeout, cutoff, full, state)
-    findings, new = judge(conf, state, facts, rule_time, baseline)
+    if "inventory" in conf:
+        errors.extend(conf["inventory"].errors)
+        if not explain_id:
+            conf["inventory"].report()
+    findings, new = judge(conf, state, facts, rule_time, baseline, track_selection=True, explain_id=explain_id)
     if baseline:
         new = first_run_policy(new, conf["tiers"], state, clock().isoformat())
     if explain_id:
@@ -2553,6 +2717,21 @@ class AlreadyRunning(Exception):
     pass
 
 
+def restore_observation_history(state):
+    """Seed missing history before aliases or new revisions can replace old snapshots."""
+    first = state.setdefault("first_observed", {})
+    flaws = state.setdefault("flaws", {})
+    for vid, saved in state.get("evidence", {}).items():
+        if vid in first and vid in flaws:
+            continue
+        rows = [restore_record(row) for row in saved]
+        earliest = min((row["observed_at"] for row in rows if row.get("observed_at")), default=None)
+        if earliest:
+            first.setdefault(vid, earliest.isoformat())
+            if vid not in flaws:
+                track_ratings(combine(rows)[vid], flaws, earliest)
+
+
 def load_state(path):
     if not path.exists():
         return {"evidence": {}, "coverage": {}, "seen": {}, "pending": {}, "source_errors": {}, "heartbeat": {}, "listings": {}, "flaws": {},
@@ -2560,18 +2739,29 @@ def load_state(path):
     try:
         state = json.loads(path.read_text(encoding="utf-8"))
         for key in ("pending", "evidence", "seen", "aliases", "issue_links", "flaws", "listings", "unresolved",
-                    "coverage", "heartbeat", "source_errors"):
+                    "coverage", "heartbeat", "source_errors", "first_observed"):
             if key in state and not isinstance(state[key], dict):
                 raise ValueError(f"invalid {key} mapping")
         validate_delivery_state(state)
+        inventory.validate_memory(state.get("inventory", {}))
+        if any(not isinstance(stamp, str) or not parse_dt(stamp)
+               for stamp in state.get("first_observed", {}).values()):
+            raise ValueError("invalid first_observed timestamp")
+        selection = state.get("judged_selection", [])
+        if not isinstance(selection, list) or not all(isinstance(name, str) for name in selection):
+            raise ValueError("invalid judged_selection")
         if state.get("last_run") and not parse_dt(state["last_run"]):
             raise ValueError("invalid last_run timestamp")
         recover_receipt(path, state)
         validate_delivery_state(state)
+        restore_observation_history(state)
         silent = state.get("baseline_silent", [])
         if not isinstance(silent, list) or not all(isinstance(k, str) and k in state.get("seen", {}) for k in silent):
             raise ValueError("invalid baseline_silent alert keys")
         return {"run_failed": state.get("run_failed"), "reconciled_at": state.get("reconciled_at"),
+                "judged_selection": selection,
+                "first_observed": state.get("first_observed", {}),
+                "inventory": state.get("inventory", {}),
                 **({"_baseline_silent": set(silent)} if silent and not state.get("last_run") else {}),
                 "issue_links": dict(state.get("issue_links") or {}),
                 "aliases": dict(state.get("aliases") or {}), "unresolved": dict(state.get("unresolved") or {}),
@@ -2716,11 +2906,12 @@ def heartbeat_lines(tally, examined, products, pending):
     return lines
 
 
-def health(conf):
+def health(conf, state=None):
     """Read only. An external watchdog can catch a stopped scheduler even when delivery is down."""
     cfg = conf["cfg"]
     try:
-        state = load_state(conf["state_path"])
+        if state is None:
+            state = load_state(conf["state_path"])
         last = parse_dt(state["last_run"])
         if not last:
             print("No completed run recorded.")
@@ -2728,6 +2919,10 @@ def health(conf):
         age = (clock() - last).total_seconds() / 60
         queued = sum(len(batch) for batch in state["pending"].values())
         failing = set(state["source_errors"].get("names", []))
+        if "inventory_source" in conf:
+            name, opts, _ = conf["inventory_source"]
+            if inventory.health(state.get("inventory", {}), name, opts, clock()):
+                failing.add(inventory.ERROR_SOURCE)
         for source, interval in cfg.get("poll_minutes", {}).items():
             if not cfg.get("sources", {}).get(source, {}).get("enabled", True):
                 continue
@@ -2788,11 +2983,14 @@ class DeliveryJournal:
         self.save_receipt()
 
     def log(self, conf, state, findings, errors, now):
+        def matches(finding):
+            with clock_set(finding["rule_time"]):
+                return list(product_evidence(finding, conf["products"]))
+
         if conf["cfg"].get("history_path"):
             path = conf["base"] / conf["cfg"]["history_path"]
             try:
-                alert_history.record(path, state, findings, lambda f: product_evidence(f, conf["products"]),
-                                     list(self.first_accepted.values()), errors, now)
+                alert_history.record(path, state, findings, matches, list(self.first_accepted.values()), errors, now)
                 for attempt in self.attempts:
                     alert_history.delivery(path, *attempt)
             except (OSError, ValueError, TypeError, alert_history.sqlite3.Error) as exc:
@@ -2848,15 +3046,21 @@ class RunSummary:
 def alert_run(conf, channels, limit, timeout, keep_alive=lambda: None, *, on_complete=None):
     """Commit ready observations on the lock-owning thread while other origins finish."""
     state = load_state(conf["state_path"])
-    cutoff, full, rule_time, baseline = plan(conf, state)
     summary = RunSummary()
+    if "inventory_source" in conf:
+        select_products(conf, state)
+        require_readers(conf["cfg"])
+        summary.errors.extend(conf["inventory"].errors)
+        for error in summary.errors:
+            print("INCOMPLETE:", error)
+    cutoff, full, rule_time, baseline = plan(conf, state)
     lookup = conf["cfg"].get("enrichment", {}).get("enabled", False)
 
     def dispatch(facts, errors, sources, last):
         state["polled"] = sources
         summary.errors.extend(errors)
         keep_alive()
-        findings, new = judge(conf, state, facts, rule_time, baseline)
+        findings, new = judge(conf, state, facts, rule_time, baseline, track_selection=True)
         cancel_ignored_retries(conf, state, findings)
         summary.examined.update(findings)
         final = last and not (lookup and state["unresolved"])
@@ -2896,12 +3100,16 @@ def dispatch_batch(conf, state, new, findings, channels, limit, timeout, keep_al
     # Persist outstanding work before delivery. Only successful responses update sent memory.
     cycle = uuid.uuid4().hex
     record = {"cycle": cycle, "run_failed": True, "reconciled_at": state.get("reconciled_at"),
+              "judged_selection": state["judged_selection"],
+              "first_observed": state["first_observed"],
               "issue_links": state["issue_links"],
               "aliases": state["aliases"], "unresolved": state["unresolved"],
               "evidence": state["evidence"], "coverage": state["coverage"],
               "seen": seen, "source_errors": state["source_errors"],
               "heartbeat": state["heartbeat"],
               "listings": state["listings"], "flaws": state["flaws"], "last_run": state["last_run"]}
+    if "inventory" in conf:
+        record["inventory"] = conf["inventory"].memory
     # Until the first cycle commits, a later reader may turn a silent baseline
     # into a send_on_first_run alert. Accepted alerts must never be reopened.
     if baseline and state.get("_baseline_silent"):
@@ -2929,6 +3137,9 @@ def dispatch_batch(conf, state, new, findings, channels, limit, timeout, keep_al
     if to:
         notice = {"title": "Setpoint is running",
                   "lines": heartbeat_lines(tally, len(summary.examined), len(conf["products"]), pending)}
+        review = record.get("inventory", {}).get("review")
+        if review:
+            notice["lines"].append(f"Inventory review due for {review} product(s). Run --check.")
         try:
             destination = channels[to]
             today = clock().astimezone().date().isoformat()

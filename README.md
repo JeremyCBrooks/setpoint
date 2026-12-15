@@ -18,6 +18,10 @@ running IIS and PHP, use this list. IIS also selects Windows automatically.
 ["IIS", "PHP"]
 ```
 
+Optionally [add products from a local Farpoint export](docs/INVENTORY.md).
+Keep the manual list for products the inventory may miss. When a product joins the
+watch list, Setpoint also evaluates matching stored advisories, even between polls.
+
 ```sh
 uv run src/setpoint.py --check
 uv run src/setpoint.py --dry-run
@@ -182,5 +186,8 @@ Stop the worker before backing up these files together. The supplied settings pu
 - `.setpoint-history.sqlite3` stores observations, decisions and delivery attempts for replay.
 - `alerts.jsonl` records batches accepted by each destination. Acceptance cannot establish that
   someone read the alert.
+
+The `.setpoint-http-cache` folder holds copies of source responses and needs no backup.
+See [Reduce repeated downloads](docs/SOURCES.md#reduce-repeated-downloads).
 
 For development and tests, see [AGENTS.md](AGENTS.md).

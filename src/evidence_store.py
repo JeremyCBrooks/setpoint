@@ -48,6 +48,37 @@ def canonical_record(row, identifier):
     return {**row, "reported_id":row.get("reported_id",row["id"]), "id":identifier}
 
 
+def latest_change(left, right):
+    if not left or not right:
+        return left or right
+    return max(left, right, key=parse_dt)
+
+
+def merge_flaw_history(flaws, alias, vid):
+    """Linking identifiers must neither invent a score revision nor lose one."""
+    if alias not in flaws:
+        return
+    old = flaws.pop(alias)
+    if vid not in flaws:
+        flaws[vid] = old
+        return
+    current = flaws[vid]
+    first = old.get("first_seen_at")
+    if first and (not current.get("first_seen_at") or parse_dt(first) < parse_dt(current["first_seen_at"])):
+        current["first_seen_at"] = first
+    # Keep the latest observed change for equal scores. A baseline has no change date.
+    if old.get("cvss") is not None:
+        if current.get("cvss") is None or old["cvss"] > current["cvss"]:
+            current.update(cvss=old["cvss"], cvss_changed_at=old.get("cvss_changed_at"))
+        elif old["cvss"] == current["cvss"]:
+            current["cvss_changed_at"] = latest_change(current.get("cvss_changed_at"), old.get("cvss_changed_at"))
+    ratings = current.setdefault("ratings", {})
+    for key, scores in old.get("ratings", {}).items():
+        known = ratings.setdefault(key, {})
+        for score, changed in scores.items():
+            known[score] = latest_change(known.get(score), changed)
+
+
 def reconcile_ids(state, facts):
     """Only a one-to-one vendor-to-CVE association can inherit a previous notification."""
     aliases = issue_identity.official_aliases(state, facts)
@@ -57,10 +88,15 @@ def reconcile_ids(state, facts):
         history = state.setdefault("evidence", {})
         for old in history.pop(alias, []):
             history.setdefault(vid, []).append(canonical_record(old, vid))
-        for field in ("flaws", "unresolved"):
-            book = state.get(field, {})
-            if alias in book:
-                book.setdefault(vid, book.pop(alias))
+        first = state.get("first_observed", {})
+        if alias in first:
+            stamp = first.pop(alias)
+            if vid not in first or parse_dt(stamp) < parse_dt(first[vid]):
+                first[vid] = stamp
+        merge_flaw_history(state.get("flaws", {}), alias, vid)
+        unresolved = state.get("unresolved", {})
+        if alias in unresolved:
+            unresolved.setdefault(vid, unresolved.pop(alias))
         for book in state.get("listings", {}).values():
             if alias in book:
                 book.setdefault(vid, book.pop(alias))
@@ -90,6 +126,7 @@ def record_key(row):
 def remember_evidence(state, facts, now, source_options, explicit=False):
     """Keep the latest snapshot per source and catalog. Reassess only IDs touched in this run."""
     history = state.setdefault("evidence", {})
+    first = state.setdefault("first_observed", {})
     incoming = {}
     for row in facts:
         if row["id"]:
@@ -117,6 +154,12 @@ def remember_evidence(state, facts, now, source_options, explicit=False):
                     del groups[key]
         if not groups:
             continue
+        # Revisions replace snapshots even before a product is watched. Keep the issue's
+        # own clock, seeding it from any older snapshots still available on disk.
+        if vid not in first:
+            dates = [r["observed_at"] for rows in previous.values() for r in rows if r.get("observed_at")]
+            dates.extend(r.get("observed_at") or now for rows in groups.values() for r in rows)
+            first[vid] = min(dates).isoformat()
         incoming_counts = {key: len(rows) for key, rows in groups.items()}
         for key, rows in groups.items():
             old = previous.get(key, [])
@@ -151,19 +194,24 @@ def remember_evidence(state, facts, now, source_options, explicit=False):
                 if row.get("retract_document"):
                     continue
                 history[vid].append(saved)
-                name = row["sources"][0]
-                options = (source_options or {}).get(name, {})
-                if source_options is not None and (explicit or row.get("advisory_source")) and name not in source_options:
-                    continue
-                if row.get("registry_source") and not options.get("_registered"):
-                    continue
-                if row.get("ssvc_provider") and (row["ssvc_provider"] != options.get("ssvc_provider")
-                        or row["advisory_source"] != options.get("exploitation_source")):
-                    continue
-                if row.get("daily_score") and options.get("max_age_days") is not None:
-                    if (now-row["updated"]).total_seconds() > 86400*options["max_age_days"]:
-                        continue
-                if options.get("enabled",True):
+                if usable_evidence(row, now, source_options, explicit):
                     yield row
         if not history[vid]:
             del history[vid]
+
+
+def usable_evidence(row, now, source_options, explicit):
+    """Apply the same subscription and freshness checks to new and stored facts."""
+    name = row["sources"][0]
+    options = (source_options or {}).get(name, {})
+    if source_options is not None and (explicit or row.get("advisory_source")) and name not in source_options:
+        return False
+    if row.get("registry_source") and not options.get("_registered"):
+        return False
+    if row.get("ssvc_provider") and (row["ssvc_provider"] != options.get("ssvc_provider")
+            or row["advisory_source"] != options.get("exploitation_source")):
+        return False
+    if row.get("daily_score") and options.get("max_age_days") is not None:
+        if (now-row["updated"]).total_seconds() > 86400*options["max_age_days"]:
+            return False
+    return options.get("enabled", True) and not row.get("retract_document")

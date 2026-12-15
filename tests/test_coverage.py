@@ -377,6 +377,8 @@ class History(unittest.TestCase):
                     self.assertEqual(sa.alert_run(config, {"teams": {}}, 15, 1), 1)
                 self.assertEqual(sa.alert_run(config, {"teams": {}}, 15, 1), 0)
                 self.assertEqual(sa.alert_run(config, {"teams": {}}, 15, 1), 0)
+                replayed = bt.replay_observed(root/"observations.db", config)
+            self.assertEqual([a["tier"] for a in replayed[VID]], ["watch"])
             self.assertTrue((root/"observations.db").exists())
             db = sqlite3.connect(root/"observations.db")
             try:
@@ -388,7 +390,5 @@ class History(unittest.TestCase):
             finally:
                 db.close()
             self.assertEqual(sa.health(config), 0)
-            replayed = bt.replay_observed(root/"observations.db", config)
-            self.assertEqual([a["tier"] for a in replayed[VID]], ["watch"])
             with sa.clock_set(NOW + timedelta(days=2)):
                 self.assertEqual(sa.health(config), 1)

@@ -11,6 +11,7 @@
     "possible uses the same syntax as match for uncertain labels. Only scope uncertain rules consider those labels.",
     "Use --watch or schedule a run every five minutes for the supplied intervals. poll_minutes controls successful source refresh intervals. Daily reconciliation requests full listings where supported. available_from bounds historical replay dates.",
     "enrichment looks up queued public CVE IDs on CVE.org after dispatch in the same run and retries unresolved queries later. retry_minutes applies to errors, refresh_minutes to successful but inconclusive records. history_path stores local evidence and delivery attempts. --health fails after health_minutes without a completed run.",
+    "http_cache_path is a folder of source responses. An alerting run asks each source whether its copy changed and downloads only what did. Remove the setting to download everything each time.",
     "HTML sources need selectors for item, title, link (href), date (datetime or text) and optionally description. Use a tag, .class, #id, tag.class or tag#id. date_format uses strptime with %Y. date_zones maps a trailing abbreviation to an offset for %z. Dates without zones assume UTC.",
     "RSS and HTML id_pattern identifies a bulletin without a CVE. score_pattern must capture one numeric score. Enable match_description to map body text too.",
     "issue_links uses a specific HTTPS bulletin link as a fallback issue ID and can associate later single-CVE reports. Leave it off for feeds reusing a generic URL.",
@@ -55,6 +56,7 @@
   },
 
   "history_path": ".setpoint-history.sqlite3",
+  "http_cache_path": ".setpoint-http-cache",
   "health_minutes": 60,
   "available_from": {"previdian": "2026-11-26T10:17:05Z"},
   "enrichment": {"enabled": true, "retry_minutes": 30, "refresh_minutes": 1440, "max_per_run": 10},
@@ -121,41 +123,12 @@
       "enabled": true,
       "url": "https://radar.cloudflare.com/zero-wire/rss",
       "first_update_date_in_text": true,
+      "products_from": "cert_eu",
       "products": [
         {
-          "pattern": "\\b(?:php2shell|phpaftershell|PHP (?:core|group|runtime))\\b|^PHP\\b(?![- ](?:plugin|library|application|framework))",
-          "vendor": "PHP Group",
-          "product": "PHP"
-        },
-        {
-          "pattern": "\\bFortiOS\\b|\\bFortiGate\\b",
-          "vendor": "Fortinet",
-          "product": "FortiOS"
-        },
-        {
-          "pattern": "\\bWordPress core\\b|^WordPress (?:SQL injection|remote code execution|authentication bypass|security release)\\b(?!.*\\b(?:plugin|theme)s?\\b)",
+          "pattern": "^WordPress (?:SQL injection|remote code execution|authentication bypass|security release)\\b(?!.*\\b(?:plugin|theme)s?\\b)",
           "vendor": "WordPress",
           "product": "WordPress Core"
-        },
-        {
-          "pattern": "\\bMicrosoft Windows\\b",
-          "vendor": "Microsoft",
-          "product": "Windows"
-        },
-        {
-          "pattern": "\\bCisco (?:AnyConnect|Secure Client)\\b",
-          "vendor": "Cisco",
-          "product": "Cisco Secure Client"
-        },
-        {
-          "pattern": "\\bIIS\\b|HTTP\\.sys",
-          "vendor": "Microsoft",
-          "product": "IIS"
-        },
-        {
-          "pattern": "\\.NET Framework\\b",
-          "vendor": "Microsoft",
-          "product": ".NET Framework"
         }
       ]
     },
@@ -170,6 +143,11 @@
           "pattern": "\\bCisco (?:AnyConnect|Secure Client)\\b",
           "vendor": "Cisco",
           "product": "Cisco Secure Client"
+        },
+        {
+          "pattern": "\\bCisco (?:Secure Firewall )?(?:ASA|Adaptive Security Appliance)\\b",
+          "vendor": "Cisco",
+          "product": "Cisco ASA"
         }
       ],
       "id_pattern": "cisco-sa-[A-Za-z0-9-]+"
@@ -240,7 +218,22 @@
           "pattern": "\\.NET Framework\\b",
           "vendor": "Microsoft",
           "product": ".NET Framework"
-        }
+        },
+        {
+          "pattern": "\\bCisco (?:Secure Firewall )?(?:ASA|Adaptive Security Appliance)\\b",
+          "vendor": "Cisco",
+          "product": "Cisco ASA"
+        },
+        {
+          "pattern": "(?<!\\bingress[- ])\\bNGINX\\b(?![- ](?:ingress|gateway|controller|unit|agent|management|instance|javascript|service mesh|app protect)\\b)",
+          "vendor": "F5",
+          "product": "NGINX"
+        },
+        {"pattern": "\\bMicrosoft Exchange(?: Server)?\\b", "vendor": "Microsoft", "product": "Exchange Server"},
+        {"pattern": "\\bMicrosoft SharePoint\\b", "vendor": "Microsoft", "product": "SharePoint"},
+        {"pattern": "\\bPAN-OS\\b", "vendor": "Palo Alto Networks", "product": "PAN-OS"},
+        {"pattern": "\\bVMware (?:vCenter|ESXi?|vSphere)\\b", "vendor": "VMware", "product": "vSphere"},
+        {"pattern": "\\bGitLab\\b", "vendor": "GitLab", "product": "GitLab"}
       ]
     },
     "cert_fr": {
@@ -250,43 +243,7 @@
       "enabled": true,
       "url": "https://cert.cyber.gouv.fr/alerte/feed/",
       "id_pattern": "CERTFR-\\d+-ALE-\\d+",
-      "products": [
-        {
-          "pattern": "\\b(?:php2shell|phpaftershell|PHP (?:core|group|runtime))\\b|^PHP\\b(?![- ](?:plugin|library|application|framework))",
-          "vendor": "PHP Group",
-          "product": "PHP"
-        },
-        {
-          "pattern": "\\bFortiOS\\b|\\bFortiGate\\b",
-          "vendor": "Fortinet",
-          "product": "FortiOS"
-        },
-        {
-          "pattern": "\\bWordPress core\\b",
-          "vendor": "WordPress",
-          "product": "WordPress Core"
-        },
-        {
-          "pattern": "\\bMicrosoft Windows\\b",
-          "vendor": "Microsoft",
-          "product": "Windows"
-        },
-        {
-          "pattern": "\\bCisco (?:AnyConnect|Secure Client)\\b",
-          "vendor": "Cisco",
-          "product": "Cisco Secure Client"
-        },
-        {
-          "pattern": "\\bIIS\\b|HTTP\\.sys",
-          "vendor": "Microsoft",
-          "product": "IIS"
-        },
-        {
-          "pattern": "\\.NET Framework\\b",
-          "vendor": "Microsoft",
-          "product": ".NET Framework"
-        }
-      ]
+      "products_from": "cert_eu"
     },
     "wordpress_security": {
       "type": "rss",
@@ -310,7 +267,5 @@
     }
   },
 
-  "products": [
-    {"name": "WordPress plugins", "enabled": false, "tags": ["internet-facing"], "note": "Replace the placeholder with your plugin and theme names, set enabled to true, and add \"WordPress plugins\" to the run list.", "match": {"field": "product", "op": "matches", "value": ["^PUT-PLUGIN-NAME-HERE$"]}}
-  ]
+  "products": []
 }

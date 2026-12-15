@@ -12,14 +12,14 @@ USAGE = """Usage: uv run src/setpoint.py [stack.json] [option]
 The default settings file is config/stack.json. Choose at most one option.
 
 Local checks (no network, messages or state changes)
-  --check        Validate settings and list products, rules, sources and channels.
-  --health       Check the last run, source failures and delivery queues.
+  --check        Validate settings, preview inventory and list products, rules, sources and channels.
+  --health       Check the last run, inventory freshness, source failures and delivery queues.
                  A nonzero exit means the service needs attention.
   --help         Show this guide.
 
 Live previews (read all enabled sources, send nothing and save nothing)
   --dry-run      Preview new alerts, including first-run rules.
-  --explain ID   Show current matches, ignores and rule decisions for one issue.
+  --explain ID   Show matches, selection reasons and rules, using stored evidence if needed.
 
 Delivery (requires an active channel)
   --test         Send a real message to each active channel. No state saved.
@@ -34,7 +34,7 @@ Examples
   uv run src/setpoint.py config/production.json --check
   uv run src/setpoint.py --explain CVE-2026-12345
 
-See README.md for setup and troubleshooting, docs/SOURCES.md for readers,
+See README.md for setup, docs/INVENTORY.md for Farpoint, docs/SOURCES.md for readers,
 src/schema/ for settings and docs/BACKTESTING.md for historical replay."""
 OPTIONS = {"--watch", "--health", "--dry-run", "--check", "--explain", "--test", "--help"}
 

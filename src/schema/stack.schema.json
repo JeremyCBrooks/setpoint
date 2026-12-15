@@ -34,6 +34,38 @@
         }
       ]
     },
+    "inventory": {
+      "description": "Optional local product selection. Omission disables inventory. See docs/INVENTORY.md.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["inputs"],
+      "properties": {
+        "inputs": {
+          "description": "One named Farpoint export. Keep the name stable to retain sightings.",
+          "type": "object",
+          "minProperties": 1,
+          "maxProperties": 1,
+          "propertyNames": {"pattern": "^[A-Za-z0-9_-]+$"},
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["kind", "path", "max_age_days"],
+            "properties": {
+              "kind": {"const": "farpoint"},
+              "path": {"type": "string", "minLength": 1, "description": "Local assets.json path relative to this settings file."},
+              "max_age_days": {"type": "number", "exclusiveMinimum": 0, "description": "Maximum age for admission. Older sightings already admitted remain watched."},
+              "review_after_days": {"type": "number", "exclusiveMinimum": 0, "description": "Review when the gap behind the newest direct row exceeds this many days. Defaults to max_age_days."},
+              "technologies": {
+                "type": "object",
+                "description": "Exact technology name to catalog product. Use null to block a name.",
+                "propertyNames": {"minLength": 1},
+                "additionalProperties": {"type": ["string", "null"], "minLength": 1}
+              }
+            }
+          }
+        }
+      }
+    },
     "lookback_days": {
       "type": "number",
       "exclusiveMinimum": 0
@@ -183,6 +215,7 @@
     },
     "sources": {
       "type": "object",
+      "propertyNames": { "not": { "enum": ["cve_org", "Farpoint inventory"] } },
       "additionalProperties": {
         "type": "object",
         "required": [
@@ -1452,6 +1485,13 @@
     "history_path": {
       "type": "string",
       "minLength": 1
+    },
+    "http_cache_path": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "\\S",
+      "not": {"pattern": "\\u0000"},
+      "description": "Valid folder path on the current operating system for copies of source responses. An alerting run asks a source whether its stored copy changed and downloads only what did. A copy is used for at most a day. Omit to download everything each time."
     },
     "health_minutes": {
       "type": "number",

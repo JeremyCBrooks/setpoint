@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Default inventory mappings",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["farpoint"],
+  "properties": {
+    "$schema": {"type": "string"},
+    "farpoint": {
+      "type": "object",
+      "description": "Exact direct technology name to one catalog product. Keep aliases across renames.",
+      "propertyNames": {"minLength": 1},
+      "additionalProperties": {"type": "string", "minLength": 1}
+    }
+  }
+}

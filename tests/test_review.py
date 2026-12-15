@@ -154,6 +154,7 @@ class AlertRegressions(unittest.TestCase):
         found, alerts = sa.judge(self.cfg, state, self.bulletin(), days_ago(1), False)
         self.assertEqual([a["tier"] for a in alerts], ["patch_soon"])
         alert_history.record(db, state, found, lambda f: [], alerts, [], NOW.isoformat())
+        self.cfg["cfg"]["sources"] = {"lab": LAB}
         replay = bt.replay_observed(db, self.cfg)
         self.assertEqual([a["tier"] for group in replay.values() for a in group], ["patch_soon"])
 
@@ -227,6 +228,8 @@ class AlertRegressions(unittest.TestCase):
 
     def test_old_history_remains_readable_when_new_cycles_begin(self):
         import sqlite3
+        self.rules["cfg"]["sources"] = {"bulletin": {"type": "rss", "url": URL},
+                                        "catalog": {"type": "catalog", "url": URL}}
         path = self.tmp / "old.db"
         row = feed(ids=A)[0]
         old = initial()
@@ -246,6 +249,7 @@ class AlertRegressions(unittest.TestCase):
                          ["patch_soon", "act_now"])
 
     def test_replay_uses_recorded_source_recovery_time(self):
+        self.rules["cfg"]["sources"] = {"bulletin": {"type": "rss", "url": URL}}
         db = self.tmp / "recovery.db"
         state = {**initial(), "aliases": {}}
         alert_history.record(db, state, {}, lambda f: [], [], [], days_ago(1).isoformat())

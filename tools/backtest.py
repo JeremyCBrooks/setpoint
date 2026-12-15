@@ -473,6 +473,7 @@ def replay_observed(path, conf):
     state = {"seen": {}, "flaws": {}, "listings": {}}
     sent = {}
     warned = False
+    subscriptions = sa.subscribed_sources(conf["cfg"])
     for context, rows in alert_history.cycles(path):
         if context.get("legacy") and not warned:
             print("Earlier history contains only revisions. Empty polls and recovery times are unknown.")
@@ -492,7 +493,7 @@ def replay_observed(path, conf):
                 if source in context.get("recovery", {}):
                     row["_rule_time"] = sa.parse_dt(context["recovery"][source])
                 inputs.append(row)
-            _, alerts = sa.judge(conf, state, inputs, rule_time, baseline)
+            _, alerts = sa.judge(conf, state, inputs, rule_time, baseline, subscriptions=subscriptions)
             if baseline:
                 alerts = sa.first_run_policy(alerts, conf["tiers"], state, stamp)
         for a in alerts:

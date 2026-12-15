@@ -86,6 +86,7 @@ class EarlyWarnings(unittest.TestCase):
         with patch.object(sa, "polling_batches", return_value=batches):
             self.assertEqual(self.run_cycle({}), 0)
         self.assertEqual([row[0] for row in self.sent], [[(A,"patch_soon")]])
+        self.cfg["cfg"]["sources"] = {name: {"type": "catalog", "url": URL} for name in ("summary", "full")}
         replay = backtest.replay_observed(self.root/"history.db",self.cfg)
         self.assertEqual([row["tier"] for row in replay[A]], ["patch_soon"])
 
@@ -196,6 +197,7 @@ class EarlyWarnings(unittest.TestCase):
         self.assertEqual(sa.load_state(self.cfg["state_path"])["pending"], {})
         db = self.root/"history.db"
         self.assertEqual(alert_history.source_counts(db,days_ago(2),NOW),{"fast":(1,0),"slow":(1,0)})
+        self.cfg["cfg"]["sources"]["fast"] = {"type": "catalog", "url": URL}
         self.assertEqual([a["tier"] for a in backtest.replay_observed(db,self.cfg)[A]],["act_now"])
 
     def test_late_failure_reported_after_early_warning(self):
@@ -258,11 +260,13 @@ class EarlyWarnings(unittest.TestCase):
 
     def test_dated_historical_warning_cases_and_negative_controls(self):
         self.cfg = sa.load_config(FIXTURES / "stack.json", run=[
-            "Windows", "IIS", ".NET / ASP.NET", "Azure", "FortiGate / FortiOS", "WordPress core", "PHP"])
+            "Windows", "IIS", ".NET / ASP.NET", "Azure", "FortiGate / FortiOS", "WordPress core", "PHP", "nginx",
+            "Salesforce", "Formline for WordPress"])
         sources = self.cfg["cfg"].setdefault("sources", {})
         sources["cisa"] = {"type":"cisa", "url":URL}
         products = [{"pattern":key,"vendor":vendor,"product":label} for key,vendor,label in (
             ("WordPress","WordPress","Core"), ("PHP","PHP Group","PHP"),
+            (r"(?<!\bingress[- ])\bNGINX\b", "F5", "NGINX"),
             (r"\.NET Framework","Microsoft",".NET Framework"), ("IIS","Microsoft","IIS"))]
         for name in ("zero_wire","wordpress_security"):
             sources[name] = {"type":"rss","url":URL,"products":products,
@@ -271,8 +275,8 @@ class EarlyWarnings(unittest.TestCase):
         with patch.object(sa, "http_json",side_effect=AssertionError("not offline")):
             lines, failed = backtest.warning_benchmark(self.cfg, sample)
         self.assertEqual(failed, 0, lines)
-        self.assertIn("13/13", "\n".join(lines))
-        self.assertIn("5/5", "\n".join(lines))
+        self.assertIn("First warning dates 16/16", "\n".join(lines))
+        self.assertIn("silent passed 6/6", "\n".join(lines))
         self.cfg["products"] = []
         _, failures = backtest.warning_benchmark(self.cfg, sample)
         self.assertGreater(failures, 0)
