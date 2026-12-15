@@ -1816,6 +1816,32 @@ class FirstSight(unittest.TestCase):
         old = self.flaw(1, published_day=-400, cvss=7.0, exploited_sources=["vendor"], exploited_at=self.at(-400))
         self.assertEqual(self.run_on(1, [old]), [])
 
+    def assessment(self, n, claimed_day=None):
+        """A second source's own record of flaw n, carrying a mark from a catalog it shows only in part."""
+        when = self.at(claimed_day) if claimed_day is not None else None
+        return sa.fact("records", f"CVE-2026-{n}", [("Acme", "Widget Server")], f"flaw {n}",
+                       exploited_sources=["assessor"], exploited_at=when)
+
+    def test_an_old_dated_mark_in_a_record_never_read_before_is_not_new(self):
+        # The flaw is known through another catalog, but this source's record of it was never read, so
+        # nothing shows the mark was absent before. Its own old date stands.
+        known = self.listing(1, "cisa", claimed_day=-400)
+        self.assertEqual(self.run_on(0, [known]), [])
+        self.assertEqual(self.run_on(1, [known, self.assessment(1, claimed_day=-399)]), [])
+        self.assertEqual(self.run_on(2, [known, self.assessment(1, claimed_day=-399)]), [])
+
+    def test_a_recent_or_undated_mark_in_a_record_never_read_before_still_alerts(self):
+        known = [self.listing(1, "cisa", claimed_day=-400), self.listing(2, "cisa", claimed_day=-400)]
+        self.run_on(0, known)
+        self.assertEqual(sorted(self.run_on(1, known + [self.assessment(1, claimed_day=0), self.assessment(2)])),
+                         [("CVE-2026-1", "act_now"), ("CVE-2026-2", "act_now")])
+
+    def test_an_old_dated_mark_added_to_a_record_read_before_is_new(self):
+        known = self.listing(1, "cisa", claimed_day=-400)
+        unmarked = sa.fact("records", "CVE-2026-1", [("Acme", "Widget Server")], "flaw 1")
+        self.run_on(0, [known, unmarked])
+        self.assertEqual(self.run_on(1, [known, self.assessment(1, claimed_day=-399)]), [("CVE-2026-1", "act_now")])
+
     # --- a score that arrives late
     def test_a_flaw_scored_critical_long_after_publication_alerts_when_the_score_appears(self):
         self.run_on(0, [])

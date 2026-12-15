@@ -43,7 +43,7 @@
       "exploited_source_count": "number of distinct origins after grouping related catalogs with evidence_groups",
       "exploited_at": "date of the latest exploitation evidence (some catalogs refresh this daily for old flaws)",
       "exploited_first_at": "earliest date a catalog is known to have listed it as exploited",
-      "exploited_listed_at": "latest known listing start across catalogs. Baselines use claimed dates when available. Additions to a tracked complete catalog use local observation time. Partial listings may rely on claimed dates for unfamiliar flaws",
+      "exploited_listed_at": "latest known listing start across catalogs. Baselines use claimed dates when available. Additions to a tracked complete catalog use local observation time. A partial listing added to a record read before uses local observation time. One in a record read for the first time keeps its claimed date",
       "cvss_changed_at": "when the tool saw the score of a flaw it already knew appear or change; empty for a flaw seen for the first time",
       "first_seen_at": "when the tool first saw this flaw at all (only for flaws that affect your products)",
       "in_cisa_kev": "true when CISA's catalog lists it",

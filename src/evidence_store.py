@@ -28,6 +28,7 @@ def _since(f):
     return since
 
 
+TRANSIENT = ("_rule_time", "_first_report")  # facts about this run, never stored
 DATE_FIELDS = ("published", "updated", "exploited_at", "exploited_first_at", "observed_at", "advised_at")
 
 
@@ -143,6 +144,13 @@ def remember_evidence(state, facts, now, source_options, explicit=False):
             if row["sources"][0] in document_sources and row.get("link"):
                 row["document_scoped"] = True
             previous.setdefault(record_key(row), []).append(row)
+        # A source's first record of an issue cannot show what that source said before.
+        held = {source for source, _, _ in previous}
+        for (source, _, _), rows in groups.items():
+            for row in rows:
+                row.pop("_first_report", None)
+                if source not in held:
+                    row["_first_report"] = True
         # A withdrawal without a prior claim changes nothing, even if this
         # ID has unrelated evidence. Affirmative rows win within one document.
         for key, rows in list(groups.items()):
@@ -169,7 +177,7 @@ def remember_evidence(state, facts, now, source_options, explicit=False):
                 if old and not row.get("retract_document") and not any(v and p for v, p in row["pairs"]):
                     row["pairs"] = list(dict.fromkeys(pair for prior in old for pair in prior["pairs"]))
                 # Identical responses do not reset the first observation of this revision.
-                comparable = {k: v for k, v in row.items() if k not in ("observed_at", "_rule_time")}
+                comparable = {k: v for k, v in row.items() if k not in ("observed_at", *TRANSIENT)}
                 previous_date = next((prior.get("observed_at") for prior in old
                                       if {k: v for k, v in prior.items() if k != "observed_at"} == comparable), None)
                 row["observed_at"] = row.get("observed_at") or previous_date or now
@@ -184,7 +192,7 @@ def remember_evidence(state, facts, now, source_options, explicit=False):
         history[vid] = []
         for group_key, rows in previous.items():
             for index, row in enumerate(rows):
-                saved = {k: v for k, v in row.items() if k != "_rule_time"}
+                saved = {k: v for k, v in row.items() if k not in TRANSIENT}
                 for key in DATE_FIELDS:
                     if saved.get(key):
                         saved[key] = saved[key].isoformat()

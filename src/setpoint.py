@@ -1579,8 +1579,10 @@ def observe(findings, memory, now, baseline, products=(), *, conf=None, rule_tim
       2. by the catalog's own claim, when taking a baseline (first run, or a whole catalog new to the tool):
          existing history is not news, and an undated baseline entry counts as old;
       3. as NOW, when the tool should have seen it before and did not: either the catalog's complete list
-         was already known, or the flaw itself was seen earlier without this listing;
-      4. otherwise by the claim, or NOW if there is none (better an alert than a silent miss).
+         was already known, or a source whose record of this flaw was read before now adds the listing;
+      4. otherwise by the claim, or NOW if there is none (better an alert than a silent miss). This
+         includes a partial catalog's listing in a record read for the first time: nothing shows
+         the listing was absent before, whatever other sources have said about the flaw.
     Track score revisions even before subscription. Only an earlier product match counts as
     prior knowledge when dating a new listing from a partial catalog."""
     if conf is None:
@@ -1599,7 +1601,8 @@ def observe(findings, memory, now, baseline, products=(), *, conf=None, rule_tim
             elif catalog in f["complete_catalogs"]:
                 when = claimed if catalog in new_catalogs else now
             else:
-                when = now if known_flaw else (claimed or now)
+                first_report = all(r.get("_first_report") for r in f["records"] if catalog in r["exploited_sources"])
+                when = now if known_flaw and not first_report else (claimed or now)
             if when and when > now:
                 when = now      # a listing cannot have begun after the tool saw it
             book[f["id"]] = when.isoformat() if when else None
