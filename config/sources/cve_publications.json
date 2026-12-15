@@ -11,7 +11,7 @@
   "archive_redirect": "release-assets.githubusercontent.com",
   "poll_minutes": 10,
   "initial_hours": 24,
-  "max_records": 60,
+  "max_records": 300,
   "max_pages": 3,
   "bulk_after": 30,
   "pause_seconds": 0.2
