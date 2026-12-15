@@ -39,9 +39,9 @@
     "max_alerts_per_message": 15,
     "heartbeat": {
       "_help": "The first heartbeat is due immediately. On later days it is due from this hour in local time. The named channel is preferred when available. If a message is missing, check the scheduler and delivery with --health.",
-      "enabled": true, "hour": 8, "channel": "teams"
+      "enabled": true, "hour": 8, "channel": "slack"
     },
-    "teams": { "enabled": true, "webhook_url": "", "webhook_env": "SETPOINT_TEAMS_WEBHOOK" },
+    "teams": { "enabled": false, "webhook_url": "", "webhook_env": "SETPOINT_TEAMS_WEBHOOK" },
     "slack": { "enabled": true, "webhook_url": "", "webhook_env": "SETPOINT_SLACK_WEBHOOK" },
     "email": {
       "enabled": true,
