@@ -5,6 +5,27 @@
     "euvd": "cisa-kev"
   },
   "escalate_only": true,
+  "ignore": [
+    {
+      "name": "OpenSSH and PHP require known exploitation or CVSS 8.0 or higher",
+      "enabled": true,
+      "when": { "all": [
+        { "field": "stack.name", "op": "in", "value": ["OpenSSH", "PHP"] },
+        { "not": { "any": [
+          { "field": "exploited", "op": "==", "value": true },
+          { "field": "cvss", "op": ">=", "value": 8.0 }
+        ] } }
+      ] }
+    },
+    {
+      "name": "Linux kernel requires known exploitation",
+      "enabled": true,
+      "when": { "all": [
+        { "field": "stack.name", "op": "==", "value": "Linux kernel" },
+        { "not": { "field": "exploited", "op": "==", "value": true } }
+      ] }
+    }
+  ],
   "tiers": {
     "act_now": {
       "rank": 1,
@@ -232,13 +253,13 @@
             "value": true
           },
           {
-            "field": "exploited_listed_at",
+            "field": "exploited_first_at",
             "op": "within_days",
             "value": 14
           }
         ]
       },
-      "why": "{exploited_sources} reports exploitation for {vendor} {product}. Check the vendor advisory for {stack.name} and your installed version."
+      "why": "First known exploitation listing by {exploited_first_sources} on {exploited_first_at}. Check whether {stack.name} is affected."
     },
     {
       "name": "Security release or priority vendor notice",
@@ -382,13 +403,13 @@
             "value": true
           },
           {
-            "field": "exploited_listed_at",
+            "field": "exploited_first_at",
             "op": "within_days",
             "value": 14
           }
         ]
       },
-      "why": "Listed as exploited by: {exploited_sources}. Newest listing {exploited_listed_at}; first listed {exploited_first_at}"
+      "why": "First known exploitation listing by {exploited_first_sources} on {exploited_first_at}."
     },
     {
       "name": "Exploited in the wild",
@@ -409,22 +430,23 @@
             "value": true
           },
           {
-            "any": [
-              {
-                "field": "exploited_listed_at",
-                "op": "within_days",
-                "value": 14
-              },
-              {
-                "field": "verified_at",
-                "op": "within_days",
-                "value": 14
-              }
-            ]
+            "field": "exploited_first_at",
+            "op": "within_days",
+            "value": 14
           }
         ]
       },
-      "why": "Listed as exploited by: {exploited_sources}. Newest listing {exploited_listed_at}; first listed {exploited_first_at}"
+      "why": "First known exploitation listing by {exploited_first_sources} on {exploited_first_at}."
+    },
+    {
+      "name": "Product confirmed after an exploitation report",
+      "tier": "act_now",
+      "when": { "all": [
+        { "not": { "field": "stack.name", "op": "==", "value": "Windows" } },
+        { "field": "exploited", "op": "==", "value": true },
+        { "field": "verified_at", "op": "within_days", "value": 14 }
+      ] },
+      "why": "Product match confirmed on {verified_at}. Exploitation reported by {exploited_sources}."
     },
     {
       "name": "High severity from a selected project",
@@ -464,6 +486,21 @@
         ]
       },
       "why": "{assessment_source} rated this issue High for {stack.name} on {published}."
+    },
+    {
+      "name": "High severity in OpenSSH or PHP",
+      "enabled": true,
+      "tier": "patch_soon",
+      "when": { "all": [
+        { "field": "stack.name", "op": "in", "value": ["OpenSSH", "PHP"] },
+        { "field": "cvss", "op": ">=", "value": 8.0 },
+        { "field": "cvss", "op": "<", "value": 9.0 },
+        { "any": [
+          { "field": "published", "op": "within_days", "value": 14 },
+          { "field": "cvss_changed_at", "op": "within_days", "value": 14 }
+        ] }
+      ] },
+      "why": "Recent high-severity vulnerability in {stack.name} (CVSS {cvss})."
     },
     {
       "name": "Critical disclosure",

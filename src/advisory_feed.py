@@ -264,6 +264,7 @@ def issue_description(description, identifier):
 def advisory_entries(data, feed, cutoff, strict=False, details=False, article=None):
     """A shared identity, date and cutoff policy for all bulletin formats."""
     undated = unmatched = missing_ids = 0
+    fallback = feed.get("article_cve_fallback", False)
     reader = READERS[feed.get("type","rss")]
     if feed.get("article_id_pattern"):
         items = indexed_articles(data,feed)
@@ -299,7 +300,7 @@ def advisory_entries(data, feed, cutoff, strict=False, details=False, article=No
             fields["ids"] = ""
             if article is None:
                 raise ValueError("article_ids_pattern requires an article reader")
-        if article and when and when >= cutoff:
+        if article and not fallback and when and when >= cutoff:
             extra = article(fields.get("link",""))
             if extra is None:  # this detail was already collected earlier in this scan
                 continue
@@ -366,6 +367,15 @@ def advisory_entries(data, feed, cutoff, strict=False, details=False, article=No
                     break
         if not ids and not alias and details and feed.get("issue_links"):
             alias = link_id(fields.get("link", ""), feed["url"])
+        if not ids and alias and fallback and article and when and when >= cutoff:
+            # The selected article region supplies identity only. Its other text
+            # must not change the feed's product, severity or advisory signals.
+            extra = article(fields.get("link", ""))
+            if extra is None:  # already collected in this bounded scan
+                continue
+            candidates = {v.upper() for v in CVE_RE.findall(extra)}
+            if len(candidates) == 1:
+                ids = list(candidates)
         if not ids and alias:
             ids = [alias]
         if not ids:

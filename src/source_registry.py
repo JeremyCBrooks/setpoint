@@ -187,6 +187,15 @@ def validate(opts):
     archives=opts.get("archive_urls",[])
     if not isinstance(archives,list) or not all(feed_io.https(u) for u in archives):
         raise ValueError("archive_urls needs a list of HTTPS URLs")
+    if not isinstance(opts.get("article_cve_fallback", False), bool):
+        raise ValueError("article_cve_fallback must be a boolean")
+    if opts.get("article_cve_fallback"):
+        if (opts["type"] == "text" or not opts.get("article_selector")
+                or not (opts.get("issue_links") or opts.get("id_pattern"))
+                or opts.get("cve_scope", "document") not in ("document", "primary")
+                or opts.get("date_from_article") or "issue_pattern" in opts or "article_id_pattern" in opts):
+            raise ValueError("article_cve_fallback needs article_selector, issue_links or id_pattern, "
+                             "and document or primary scope with a dated listing")
     if "article_selector" in opts and (not isinstance(opts["article_selector"],str)
                                        or not re.fullmatch(html_feed.SELECTOR,opts["article_selector"])):
         raise ValueError("invalid article_selector")

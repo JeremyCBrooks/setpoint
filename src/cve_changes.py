@@ -1,6 +1,7 @@
 """Read CVE List V5 change batches, optionally using daily ZIPs to cut request volume."""
 from datetime import datetime, timedelta, timezone
 from io import BytesIO
+from itertools import chain, zip_longest
 import json
 import re
 import time
@@ -96,12 +97,30 @@ def snapshot(archive, key):
     return json.loads(archive.read(entry))
 
 
+def hourly_archive(opts, day, now, previous, timeout):
+    """Try today's newest release as soon as it exists. Midnight resets the delta."""
+    today = day == now.date().isoformat()
+    latest = now.hour if today else 23
+    for hour in (latest, latest - 1):
+        if hour < 1 or hour <= previous:
+            break
+        url = opts["archive_template"].format(date=day, hour=f"{hour:02d}")
+        try:
+            return hour, read_archive(url, opts.get("archive_redirect"), timeout)
+        except error.HTTPError as exc:
+            if exc.code != 404 or not today or hour != latest:
+                raise
+            # The current hour's release may still be building.
+    return None
+
+
 def collect(opts, now, timeout, parse, partial=()):
     """Return observations and a compact durable retry list. Never request by product."""
     state = opts.get("_coverage",{}).get(opts["_name"],{})
     repair_from = now - timedelta(hours=opts["initial_hours"])
     since = stamp(state["cursor"]) if state.get("cursor") else repair_from
-    pending = dict(state.get("pending",{}))
+    prior = state.get("pending", {})
+    pending = dict(prior)
     # While retrying a hole in the log, skip only revisions already collected.
     # A repaired batch can add IDs even at a previously visited timestamp.
     completed = dict(state.get("completed", {}))
@@ -194,26 +213,34 @@ def collect(opts, now, timeout, parse, partial=()):
             raise ValueError("invalid pending identifier")
         days.setdefault(updated[:10],[]).append(key)
     # The cumulative archive can lag the log. Fall back to individual changed records.
+    archives = dict(state.get("archives", {}))
     for day in sorted(days,reverse=True)[:opts["max_pages"]]:
         if not opts.get("archive_template") or len(days[day]) <= opts["bulk_after"]:
             continue
-        hour = now.hour-1 if day == now.date().isoformat() else 23
-        if hour < 1:
-            continue
-        url = opts["archive_template"].format(date=day,hour=f"{hour:02d}")
         try:
-            data = read_archive(url,opts.get("archive_redirect"),timeout)
+            release = hourly_archive(opts, day, now, archives.get(day, 0), timeout)
+            if release is None:
+                continue
+            hour, data = release
             with zipfile.ZipFile(BytesIO(data)) as archive:
                 for key in days[day]:
                     try:
                         accept(key,snapshot(archive,key))
                     except (ValueError,KeyError,TypeError,AttributeError,zipfile.BadZipFile):
                         continue
+            archives[day] = hour
         except Exception as exc:
             problems.append(f"archive {day} failed ({type(exc).__name__})")
 
-    for key in list(pending):
-        if key in deferred:
+    # Alternate so neither queue can hit the failure cutoff before the other
+    # gets a turn. A single-read budget must still advance the backlog.
+    fresh, retries = [], []
+    for key, updated in pending.items():
+        if key not in deferred:
+            (retries if prior.get(key) == updated else fresh).append(key)
+    queued = len(pending)
+    for key in chain.from_iterable(zip_longest(retries, fresh)):
+        if key is None:
             continue
         if reads >= opts["max_records"] or failed >= 3:
             break
@@ -227,9 +254,15 @@ def collect(opts, now, timeout, parse, partial=()):
         except Exception:
             failed += 1
             pending[key] = pending.pop(key)  # do not let a bad record starve the next batch
-    if pending:
-        problems.append(f"{len(pending)} changed records awaiting retry")
     checkpoint = {"cursor":cursor.isoformat(), "pending":pending}
+    if pending:
+        # Wake the watcher early only when the read cap alone stopped us.
+        if not problems and reads == opts["max_records"] and queued - len(pending) == reads:
+            checkpoint["backlog"] = True
+        problems.append(f"{len(pending)} changed records awaiting retry")
+    if archives or "archives" in state:
+        remaining = {date[:10] for date in pending.values()}
+        checkpoint["archives"] = {day: hour for day, hour in archives.items() if day in remaining}
     if retry_log or "completed" in state:
         checkpoint["completed"] = completed if retry_log else {}
     return facts, problems, checkpoint

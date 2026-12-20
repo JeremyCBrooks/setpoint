@@ -10,6 +10,8 @@ SELECTOR = r"(?:[A-Za-z][\w-]*(?:[.#][\w-]+|\[[\w-]+=[\w -]+\])?|[.#][\w-]+)"
 REQUIRED = {"item", "title", "link", "date"}
 VOID = set("area base br col embed hr img input link meta param source track wbr".split())
 IGNORE = {"style", "script", "template"}
+BLOCKS = set("address article aside blockquote dd div dl dt figure figcaption footer h1 h2 h3 h4 h5 h6 "
+             "header hr li main nav ol p pre section table td th tr ul".split())
 
 
 def validate_date_pattern(opts):
@@ -104,8 +106,9 @@ class Listing(HTMLParser):
         elif not self.stack:
             return
         if tag in ("td","th") and self.stack == ["tr"]:
-            # Preserve field boundaries when a selector captures the entire row.
             self.cells.add(tag)
+        # Preserve visual boundaries without splitting IDs across inline markup.
+        if tag in BLOCKS:
             self.handle_data(" ")
         for field, selector in self.selectors.items():
             if field == "item" or field in self.values or not matches(selector,tag,attrs):
@@ -133,6 +136,8 @@ class Listing(HTMLParser):
             return
         if tag not in self.stack:
             return
+        if tag in BLOCKS:
+            self.handle_data(" ")
         while self.stack.pop() != tag:
             pass
         self.active = {k:v for k,v in self.active.items() if v < len(self.stack)}

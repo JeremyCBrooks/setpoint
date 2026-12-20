@@ -142,6 +142,91 @@ class Registry(unittest.TestCase):
         self.assertIn("page",str(err.exception))
         self.assertIn("offline",str(err.exception))
 
+    def test_unnumbered_bulletin_joins_existing_urgent_cve_before_delivery(self):
+        self.file.write_text(json.dumps({**LAB, "type":"rss", "cve_scope":"primary",
+            "id_pattern":r"LAB-\d+", "article_selector":".advisory", "article_cve_fallback":True}))
+        opts = sa.load_config(self.cfg)["cfg"]["sources"]["lab"]
+        rss = f"""<rss><channel><item><title>Critical Widget update</title><guid>LAB-21</guid>
+            <link>{URL}</link><pubDate>{NOW.isoformat()}</pubDate></item></channel></rss>"""
+        pages = {LAB["url"]: rss, URL: f'<main class="advisory">{A} and {A.lower()}</main><aside>{B}</aside>'}
+        rows = sa.src_advisory(dict(opts, _name="lab"), [], days_ago(1), 5, read=lambda url, _: pages[url])
+        state = initial()
+        cfg = conf(RULES)
+        cfg["cfg"] = {"sources":{"lab": opts}}
+        proof = sa.fact("catalog", A, [("Acme","Widget")], exploited_sources=["catalog"], exploited_at=NOW)
+        _, urgent = sa.judge(cfg, state, [proof], NOW, False)
+        self.assertEqual([a["tier"] for a in urgent], ["act_now"])
+        state["seen"]["act_now|" + A] = NOW.isoformat()
+        findings, new = sa.judge(cfg, state, rows, NOW, False)
+        self.assertEqual(new, [])
+        self.assertIn("lab", findings[A]["sources"])
+        self.assertEqual(state["aliases"]["LAB-21"], A)
+
+    def test_article_fallback_separates_identifier_from_adjacent_numeric_fields(self):
+        opts = {**LAB, "_name":"lab", "article_selector":"main", "article_cve_fallback":True}
+        for html in ("<p>CVE-<b>2026</b>-1111</p><p>2026 update</p>",
+                     f"<table><tr><td>{A}</td><td>9.8</td></tr></table>"):
+            with self.subTest(html=html):
+                pages = {LAB["url"]:body(ITEM), URL:f"<main>{html}</main>"}
+                rows = sa.src_advisory(opts, [], days_ago(1), 5, read=lambda url, _: pages[url])
+                self.assertEqual([r["id"] for r in rows], [A])
+
+    def test_article_fallback_keeps_ambiguous_notices_and_skips_known_ids(self):
+        opts = {**LAB, "_name":"lab", "article_selector":"main", "article_cve_fallback":True,
+                "max_articles":1, "cve_scope":"primary"}
+        listing = body({**ITEM, "url":URL + "/known", "content_text":A}, ITEM)
+        pages = {LAB["url"]:listing, URL:f"<main>{A} and {B}</main>"}
+        with patch.object(sa.feed_io, "read_feed", side_effect=lambda url, _: pages[url]) as read:
+            rows = sa.src_advisory(opts, [], days_ago(1), 5)
+        self.assertEqual([call.args[0] for call in read.call_args_list], [LAB["url"], URL])
+        self.assertEqual(rows[0]["id"], A)
+        self.assertTrue(rows[1]["id"].startswith("URL-"))
+        state = initial()
+        _, new = sa.judge(conf(RULES), state, rows, NOW, False)
+        self.assertEqual({a["id"] for a in new}, {A, rows[1]["id"]})
+        self.assertNotIn(B, state["aliases"].values())
+
+    def test_article_fallback_only_supplies_identity_and_allows_later_escalation(self):
+        opts = {**LAB, "_name":"lab", "article_selector":"main", "article_cve_fallback":True,
+                "score_pattern":r"CVSS ([\d.]+)", "signals":{"urgent":"urgent"}}
+        pages = {LAB["url"]:body(ITEM), URL:f"<main>{A} urgent CVSS 10.0</main>"}
+        rows = sa.src_advisory(opts, [], days_ago(1), 5, read=lambda url, _: pages[url])
+        self.assertEqual([(r["id"], r["cvss"], r["advisory_signals"]) for r in rows], [(A, None, [])])
+        state = initial()
+        _, first = sa.judge(conf(RULES), state, rows, NOW, False)
+        self.assertEqual([(a["id"],a["tier"]) for a in first], [(A,"patch_soon")])
+        state["seen"]["patch_soon|" + A] = NOW.isoformat()
+        proof = sa.fact("catalog", A, [("Acme","Widget")], exploited_sources=["catalog"], exploited_at=NOW)
+        _, later = sa.judge(conf(RULES), state, [proof], NOW, False)
+        self.assertEqual([(a["id"],a["tier"]) for a in later], [(A,"act_now")])
+
+    def test_article_fallback_retains_bulletin_on_failed_or_untrusted_detail(self):
+        opts = {**LAB, "_name":"lab", "article_selector":"main", "article_cve_fallback":True}
+        data = body(ITEM, {**ITEM, "url":"https://other.example/post"})
+        def read(url, timeout):
+            if url == LAB["url"]:
+                return data
+            if url != URL:
+                self.fail("cross-origin read")
+            raise OSError("offline")
+        with self.assertRaises(sa.PartialSourceError) as err:
+            sa.src_advisory(opts, [], days_ago(1), 5, read=read)
+        self.assertIn("offline", str(err.exception))
+        self.assertIn("origin", str(err.exception))
+        self.assertEqual(len({r["id"] for r in err.exception.facts}), 2)
+
+    def test_article_fallback_rejects_incompatible_extraction_modes(self):
+        for opts in ({"article_cve_fallback":"yes"}, {"article_cve_fallback":True, "cve_scope":"headline"},
+                     {"article_cve_fallback":True, "issue_links":False}):
+            with self.subTest(opts=opts), self.assertRaisesRegex(ValueError, "article_cve_fallback"):
+                sa.source_registry.validate({**LAB, "article_selector":"main", **opts})
+
+    def test_structured_feed_cannot_silently_ignore_article_fallback(self):
+        self.file.write_text(json.dumps({"type":"cisa", "name":"lab", "url":LAB["url"],
+            "article_selector":"main", "issue_links":True, "article_cve_fallback":True}))
+        with self.assertRaisesRegex(sa.ConfigError, "article_cve_fallback"):
+            sa.load_config(self.cfg)
+
     def test_linked_article_reads_scoped_text_and_refuses_cross_origin(self):
         opts={**LAB,"_name":"lab","article_selector":"main.post","max_articles":2}
         def read(url,timeout):

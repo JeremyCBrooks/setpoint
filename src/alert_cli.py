@@ -9,7 +9,8 @@ class UsageError(Exception):
 
 USAGE = """Usage: uv run src/setpoint.py [stack.json] [option]
 
-The default settings file is config/stack.json. Choose at most one option.
+The default is config/stack.local.json when present, otherwise config/stack.json.
+An explicit file takes precedence. Choose at most one option.
 
 Local checks (no network, messages or state changes)
   --check        Validate settings, preview inventory and list products, rules, sources and channels.
@@ -26,6 +27,7 @@ Delivery (requires an active channel)
   (no option)    Run once, send alerts and save state.
   --watch        Run now and on schedule to send alerts and save state.
                  Settings reload each cycle. Press Ctrl+C to stop.
+                 Set SETPOINT_WATCH_LOG for a rotating file of cycle output.
 
 Previews combine all responses. Live runs can send alerts as sources finish,
 escalate them, retry deliveries and send a daily heartbeat.

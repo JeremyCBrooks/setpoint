@@ -173,12 +173,15 @@ class Publications(unittest.TestCase):
                                               "defaultStatus":"unaffected"}]
         self.assertEqual(sa.cna_facts(item,opts),[])
 
-    def change_poll(self, checkpoint, batches, **limits):
+    def change_poll(self, checkpoint, batches, *, unavailable=(), **limits):
         import cve_changes as changes
         opts = dict(self.settings, _coverage=checkpoint, bulk_after=50, **limits)
         data = batches if isinstance(batches, bytes) else json.dumps(batches).encode()
         def get(url, timeout):
-            return json.dumps(document(url.rsplit("/",1)[1][:-5])).encode()
+            key = url.rsplit("/", 1)[1][:-5]
+            if key in unavailable:
+                raise OSError("record not published yet")
+            return json.dumps(document(key)).encode()
         with patch.object(changes.request,"build_opener") as opener, patch.object(sa.feed_io,"read_feed",get):
             opener.return_value.open.return_value = io.BytesIO(data)
             rows,failed,partial = sa.gather(lambda _: opts,[],days_ago(2),2,say=lambda _: None,
@@ -189,6 +192,78 @@ class Publications(unittest.TestCase):
     def change_batch(self, hours, *ids):
         return {"fetchTime":(NOW-timedelta(hours=hours)).isoformat(), "numberOfChanges":len(ids),
                 "new":[{"cveId":key,"dateUpdated":days_ago(1).isoformat()} for key in ids], "updated":[]}
+
+    def test_new_changes_share_the_poll_with_an_older_backlog(self):
+        checkpoint = {}
+        c, d, e = ("CVE-2026-3333", "CVE-2026-4444", "CVE-2026-5555")
+        log = [self.change_batch(2, A, B, c, d), self.change_batch(48)]
+        self.assertEqual(self.change_poll(checkpoint, log, max_records=2)[0], [A, B])
+        log.insert(0, self.change_batch(1, e))
+        ids, problem = self.change_poll(checkpoint, log, max_records=2)
+        self.assertCountEqual(ids, [c, e])
+        self.assertIn("1 changed records awaiting retry", problem)
+        self.assertEqual(self.change_poll(checkpoint, log, max_records=2), ([d], ""))
+
+    def test_consecutive_failures_cannot_block_the_other_queue(self):
+        unavailable = (B, "CVE-2026-3333", "CVE-2026-4444")
+        for retries, fresh in (((A,), unavailable), (unavailable, (A,))):
+            with self.subTest(retries=retries):
+                checkpoint = {"primary": {"pending": {k: days_ago(1).isoformat() for k in retries}}}
+                log = [self.change_batch(1, *fresh), self.change_batch(48)]
+                ids, problem = self.change_poll(checkpoint, log, max_records=6, unavailable=unavailable)
+                self.assertEqual(ids, [A])
+                self.assertIn("3 changed records awaiting retry", problem)
+                self.assertCountEqual(checkpoint["primary"]["pending"], unavailable)
+
+    def test_current_hour_archive_can_clear_a_burst_before_the_hour_ends(self):
+        import cve_changes as changes
+        from urllib.error import HTTPError
+        now = NOW.replace(minute=40)
+        stamp = NOW.replace(hour=11, minute=58).isoformat()
+        batch = self.change_batch(0, A, B)
+        files = io.BytesIO()
+        with zipfile.ZipFile(files, "w") as archive:
+            for change in batch["new"]:
+                change["dateUpdated"] = stamp
+                item = document(change["cveId"])
+                item["cveMetadata"]["dateUpdated"] = stamp
+                archive.writestr("deltaCves/" + change["cveId"] + ".json", json.dumps(item))
+        for available in ("12", "11"):
+            def download(url, *args):
+                if url.endswith("/" + available + ".zip"):
+                    return files.getvalue()
+                raise HTTPError(url, 404, "not published yet", {}, None)
+            opts = {**self.settings, "_coverage":{}, "max_records":1}
+            with self.subTest(hour=available), sa.clock_set(now), patch.object(changes, "log_entries", return_value=[batch]), \
+                    patch.object(changes, "read_archive", download), patch.object(sa.feed_io, "read_feed", side_effect=OSError):
+                rows, failed, partial = sa.gather(lambda _:opts, [], days_ago(2), 2, say=lambda _:None,
+                                                  readers={"primary":sa.src_cve_changes})
+                self.assertEqual(([r["id"] for r in rows], failed, partial), ([A, B], {}, {}))
+
+    def test_midnight_backlog_does_not_refetch_an_exhausted_delta_zip(self):
+        import cve_changes as changes
+        now = NOW.replace(hour=0, minute=15)
+        stamp = (now - timedelta(minutes=30)).isoformat()
+        ids = (A, B, "CVE-2026-3333")
+        batch = {"fetchTime":stamp, "new":[{"cveId":k,"dateUpdated":stamp} for k in ids],
+                 "updated":[], "numberOfChanges":3}
+        def get(url, timeout):
+            item = document(url.rsplit("/", 1)[1][:-5])
+            item["cveMetadata"]["dateUpdated"] = stamp
+            return json.dumps(item).encode()
+        empty = io.BytesIO()
+        with zipfile.ZipFile(empty, "w"):
+            pass
+        coverage = {}
+        opts = {**self.settings, "_coverage":coverage, "max_records":1}
+        with sa.clock_set(now), patch.object(changes, "log_entries", return_value=[batch]), \
+                patch.object(changes, "read_archive", return_value=empty.getvalue()) as download, \
+                patch.object(sa.feed_io, "read_feed", get):
+            for i, vid in enumerate(ids):
+                rows, failed, partial = sa.gather(lambda _:opts, [], days_ago(2), 2, say=lambda _:None,
+                                                  readers={"primary":sa.src_cve_changes})
+                self.assertEqual(([r["id"] for r in rows], failed, bool(partial)), ([vid], {}, i < 2))
+        self.assertEqual(download.call_count, 1)
 
     def test_bad_batch_retries_holes_without_starving_new_or_repaired_records(self):
         checkpoint = {}

@@ -99,15 +99,32 @@ in `record_url` for public record links and in both enrichment URL templates.
   `alias_pattern` can accept trusted IDs and `reference_pattern` can associate a single
   matching advisory permalink.
 - **CVE changes.** `initial_hours` sets the initial window and repair horizon. `record_base`
-  locates individual records and `max_records` caps individual reads per poll. Above
-  `bulk_after` changes per day, `archive_template` uses `{date}` and `{hour}` to fetch ZIPs
-  for up to `max_pages` days. `archive_redirect` allows one download host. Pair `ssvc_provider`
+  locates individual records and `max_records` caps individual reads per poll. When a
+  backlog exists, the reader alternates between older retries and fresh revisions,
+  starting with a retry. Either queue can use the remaining budget when the other
+  runs out. If a scheduled reader hits the cap with all reads successful and work
+  still queued, `--watch` wakes again after one minute or at the next scheduled cycle,
+  whichever comes first. Individual reads still respect `pause_seconds`. A failed
+  download or incomplete log leaves retries on the normal schedule with backoff
+  when progress stalls. Above `bulk_after` changes per day, `archive_template` uses
+  `{date}` and `{hour}` to fetch ZIPs
+  for up to `max_pages` days. The reader tries the current UTC hour, falling back to
+  the previous hour if publication is pending. Midnight resets the daily delta.
+  Changes missing from the last ZIP of the day stay queued for individual reads.
+  While draining a backlog, the reader skips hourly ZIPs already processed.
+  `archive_redirect` allows one download host. Pair `ssvc_provider`
   with `exploitation_source` to read a provider's SSVC assessment. Only active exploitation
   counts as exploited.
 - **CSAF.** Set `index_format` to `csv`, `rss` or `html`. CSV uses relative paths.
   For RSS and HTML, capture `id` in `document_pattern` and insert it into `document_template`. HTML also needs a `date`
   capture. `lowercase_id` normalizes the identifier. `score_by_name` permits ratings
-  matched by exact product name.
+  matched by exact product name. If the vendor's final product table contradicts the
+  structured status, use `disputed_products` to set aside reviewed claims. Each entry
+  specifies the exact HTTPS `document` URL, its `updated` release timestamp and the
+  affected `products` to exclude by exact name. Record the evidence in `reason`.
+  This applies to saved observations as well as new ones. Other products, other
+  documents and revisions with a different timestamp remain eligible. Setpoint
+  does not infer exclusions from free text.
 
 ## Keep evidence specific
 
@@ -126,6 +143,17 @@ for alternate domains verified to belong to the publisher when comparing citatio
 Enable `issue_links` only for stable, issue-specific HTTPS links. An unambiguous association
 can carry an unnumbered bulletin's delivery history to a CVE. Several CVEs on one page stay
 separate. A deleted bulletin can remain in saved evidence after it leaves the feed.
+
+For a trusted publisher whose summaries omit CVEs, set `article_cve_fallback` to
+`true` and point `article_selector` at the advisory body. Use a dated listing,
+`primary` or `document` scope and either `issue_links` or `id_pattern`. Setpoint
+only reads details for in-window bulletins with a fallback identity and no CVE.
+The usual same-origin checks and `max_articles` budget apply. A single distinct
+CVE in that region links the bulletin to the issue and its existing alert history.
+The listing still supplies the product, score and other evidence. No CVE or several
+distinct CVEs leave the bulletin separate. A failed read also keeps the bulletin
+and reports incomplete collection. Choose a narrow region that excludes related
+stories and other incidental references. CERT-EU uses this mode.
 
 **Products.** Set `match_description` to include body text in product matching. Use `products`
 for local mappings or `products_from` to reuse another reader's direct mapping. You can extend a shared mapping locally. Chained references are invalid.

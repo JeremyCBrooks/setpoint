@@ -106,6 +106,20 @@ def observations(doc, link, name, fact, partial, opts=None):
 
 
 def validate(opts):
+    disputes = opts.get("disputed_products", [])
+    if not isinstance(disputes, list):
+        raise ValueError("disputed_products must be a list")
+    for entry in disputes:
+        if not isinstance(entry, dict) or not feed_io.https(entry.get("document")):
+            raise ValueError("disputed_products needs an HTTPS document URL")
+        updated = entry.get("updated")
+        if not isinstance(updated, str) or "T" not in updated or not parse_dt(updated):
+            raise ValueError("disputed_products needs the exact updated timestamp")
+        products = entry.get("products")
+        if not isinstance(products, list) or not products or not all(isinstance(p, str) and p.strip() for p in products):
+            raise ValueError("disputed_products needs a non-empty list of product names")
+        if not isinstance(entry.get("reason", ""), str):
+            raise ValueError("disputed_products reason must be text")
     mode = opts.get("index_format","csv")
     if mode not in ("csv","rss","html"):
         raise ValueError("index_format must be csv, rss or html")
@@ -136,6 +150,32 @@ def validate(opts):
             raise ValueError("date_format requires an HTML index and a four digit year") from None
 
 
+def document_url(opts, match):
+    token = match and match.group("id")
+    if not token or not re.fullmatch(r"[a-zA-Z0-9_-][a-zA-Z0-9_.-]{0,399}", token):
+        return None
+    return opts["document_template"].replace("{id}", token.lower() if opts.get("lowercase_id") else token)
+
+
+def advisory_page(opts, document, records):
+    """Find a published page that the configured RSS index maps to this exact CSAF document."""
+    if not document or opts.get("type") != "csaf" or opts.get("index_format") != "rss":
+        return None
+    host = urlsplit(opts["url"]).hostname
+    for row in records:
+        if not row.get("advised_at") or not feed_io.https(row["link"]):
+            continue
+        page = urlsplit(row["link"])
+        if page.hostname != host:
+            continue
+        # Index patterns can start partway through the publisher's path.
+        path = page.path.rstrip("/")
+        match = re.search(opts["document_pattern"], path, re.I)
+        if match and match.end() == len(path) and document_url(opts, match) == document:
+            return row
+    return None
+
+
 def index_entries(index,opts):
     mode = opts.get("index_format","csv")
     if mode=="csv":
@@ -151,8 +191,8 @@ def index_entries(index,opts):
     else:
         matches = ((m,None) for m in pattern.finditer(index))
     for match,date in matches:
-        token = match and match.group("id")
-        if not token or not re.fullmatch(r"[a-zA-Z0-9_-][a-zA-Z0-9_.-]{0,399}",token):
+        url = document_url(opts, match)
+        if not url:
             yield None,None
             continue
         if mode=="html":
@@ -162,7 +202,7 @@ def index_entries(index,opts):
                         if opts.get("date_format") else feed_date(stamp))
             except (ValueError,TypeError):
                 date = None
-        yield opts["document_template"].replace("{id}",token.lower() if opts.get("lowercase_id") else token),date
+        yield url,date
 
 
 def collect(opts, cutoff, timeout, fact, partial):

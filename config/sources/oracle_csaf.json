@@ -2,6 +2,7 @@
   "$schema": "../../src/schema/source.schema.json",
   "name": "oracle_csaf",
   "for_products": [
+    "Oracle Autonomous Database on Azure",
     "Oracle WebLogic / E-Business Suite",
     "Oracle PeopleSoft"
   ],

@@ -87,6 +87,12 @@ is excluded. Use it to check when evidence was available locally. It cannot veri
 delivery. History containing only revisions produces a warning about missing cycle boundaries.
 A missing or empty database is an error.
 
+After [history cleanup](../README.md#protect-local-data), replay reports the earliest
+available UTC date and starts with empty memory. It uses the original inputs of retained
+cycles, including older revisions they reference. Evidence and alert decisions seen only
+before the cutoff are unavailable. This can change matches, repeat alerts and shift first
+warning dates. Use an earlier backup for a longer comparison.
+
 Use `--observed` alone, optionally with a comparison definition to select the settings.
 
 ## Compare with public advisories

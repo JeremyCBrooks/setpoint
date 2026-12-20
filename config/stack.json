@@ -38,12 +38,22 @@
     "_help": "An enabled channel needs a webhook URL or SMTP settings with a sender and recipients. Use the named environment variables for webhook URLs and the SMTP password.",
     "max_alerts_per_message": 15,
     "error_grace_minutes": 30,
+    "timeline_labels": {
+      "cisa": "CISA", "cisa-kev": "CISA KEV", "cisa-ssvc": "CISA SSVC",
+      "cve_publications": "CVE records", "circl_kev": "CIRCL KEV",
+      "first_epss": "FIRST EPSS", "euvd": "EUVD", "enisa-cnw-kev": "ENISA CNW KEV",
+      "previdian": "Previdian", "shadowserver": "Shadowserver", "zero_wire": "Zero Wire",
+      "cisco_advisories": "Cisco advisories", "cisco_csaf": "Cisco CSAF",
+      "rapid7": "Rapid7", "msrc": "Microsoft MSRC", "zdi": "ZDI",
+      "fortinet_csaf": "Fortinet CSAF", "oracle_csaf": "Oracle CSAF"
+    },
     "heartbeat": {
       "_help": "The first heartbeat is due immediately. On later days it is due from this hour in local time. The named channel is preferred when available. If a message is missing, check the scheduler and delivery with --health.",
       "enabled": true, "hour": 8, "channel": "slack"
     },
     "teams": { "enabled": false, "webhook_url": "", "webhook_env": "SETPOINT_TEAMS_WEBHOOK" },
     "slack": { "enabled": true, "webhook_url": "", "webhook_env": "SETPOINT_SLACK_WEBHOOK" },
+    "incident_io": { "enabled": false, "exploited_only": true, "webhook_env": "SETPOINT_INCIDENT_IO_WEBHOOK", "token_env": "SETPOINT_INCIDENT_IO_TOKEN" },
     "email": {
       "enabled": true,
       "smtp_host": "",
@@ -57,6 +67,7 @@
   },
 
   "history_path": ".setpoint-history.sqlite3",
+  "history_retention_days": 90,
   "http_cache_path": ".setpoint-http-cache",
   "health_minutes": 60,
   "available_from": {"previdian": "2026-11-26T10:17:05Z"},
@@ -181,6 +192,9 @@
       "type": "rss",
       "cve_scope": "primary",
       "issue_links": true,
+      "article_selector": ".publication--body",
+      "article_cve_fallback": true,
+      "max_articles": 10,
       "enabled": true,
       "url": "https://cert.europa.eu/publications/security-advisories-rss",
       "id_pattern": "security-advisories-\\d+",
@@ -229,6 +243,16 @@
           "pattern": "(?<!\\bingress[- ])\\bNGINX\\b(?![- ](?:ingress|gateway|controller|unit|agent|management|instance|javascript|service mesh|app protect)\\b)",
           "vendor": "F5",
           "product": "NGINX"
+        },
+        {
+          "pattern": "\\bLinux kernel\\b",
+          "vendor": "Linux",
+          "product": "Linux Kernel"
+        },
+        {
+          "pattern": "\\bOpenSSH\\b",
+          "vendor": "OpenBSD",
+          "product": "OpenSSH"
         },
         {"pattern": "\\bMicrosoft Exchange(?: Server)?\\b", "vendor": "Microsoft", "product": "Exchange Server"},
         {"pattern": "\\bMicrosoft SharePoint\\b", "vendor": "Microsoft", "product": "SharePoint"},

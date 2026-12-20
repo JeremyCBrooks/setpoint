@@ -273,7 +273,15 @@ class EarlyWarnings(unittest.TestCase):
                              "first_update_date_in_text":True,"cve_scope":"primary"}
         sample = sa.read_object(FIXTURES / "early_warnings.json")
         with patch.object(sa, "http_json",side_effect=AssertionError("not offline")):
-            lines, failed = backtest.warning_benchmark(self.cfg, sample)
+            filtered, missed = backtest.warning_benchmark(self.cfg, sample)
+            # Keep the original warning dates as a comparison without product filters.
+            lines, failed = backtest.warning_benchmark({**self.cfg, "ignores": []}, sample)
+        self.assertEqual(missed, 3)
+        self.assertEqual({line for line in filtered if line.startswith("- FAIL ")}, {
+            "- FAIL CVE-2026-109618 first warning expected 2026-10-21, observed 2026-10-26",
+            "- FAIL CVE-2026-109619 first warning expected 2026-10-21, observed 2026-10-26",
+            "- FAIL CVE-2026-115560 first warning expected 2026-10-23, observed silent",
+        })
         self.assertEqual(failed, 0, lines)
         self.assertIn("First warning dates 16/16", "\n".join(lines))
         self.assertIn("silent passed 6/6", "\n".join(lines))

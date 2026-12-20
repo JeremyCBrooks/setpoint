@@ -238,6 +238,11 @@
       "type": "integer",
       "minimum": 1
     },
+    "article_cve_fallback": {
+      "type": "boolean",
+      "default": false,
+      "description": "Read the selected article region only for dated bulletins without a CVE. Use a single distinct CVE as the identity, retaining the listing as the evidence."
+    },
     "article_selector": {
       "type": "string",
       "pattern": "^(?:[A-Za-z][\\w-]*(?:[.#][\\w-]+)?|[.#][\\w-]+)$"
@@ -408,6 +413,21 @@
     },
     "lowercase_id": {
       "type": "boolean"
+    },
+    "disputed_products": {
+      "type": "array",
+      "description": "CSAF product claims excluded for a reviewed document revision. Other documents and newer revisions remain eligible.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["document", "updated", "products"],
+        "properties": {
+          "document": {"type": "string", "pattern": "^https://"},
+          "updated": {"type": "string", "format": "date-time"},
+          "products": {"type": "array", "minItems": 1, "items": {"type": "string", "pattern": "\\S"}},
+          "reason": {"type": "string"}
+        }
+      }
     },
     "score_by_name": {
       "type": "boolean"
@@ -597,6 +617,23 @@
     }
   },
   "allOf": [
+    {
+      "if": {"required": ["article_cve_fallback"], "properties": {"article_cve_fallback": {"const": true}}},
+      "then": {
+        "required": ["article_selector"],
+        "properties": {
+          "type": {"enum": ["rss", "html", "json"]},
+          "cve_scope": {"enum": ["primary", "document"]},
+          "date_from_article": {"const": false},
+          "issue_pattern": false,
+          "article_id_pattern": false
+        },
+        "anyOf": [
+          {"required": ["id_pattern"]},
+          {"required": ["issue_links"], "properties": {"issue_links": {"const": true}}}
+        ]
+      }
+    },
     {
       "if": {
         "properties": {

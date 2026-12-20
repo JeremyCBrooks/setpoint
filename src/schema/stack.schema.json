@@ -106,36 +106,18 @@
           "type": "integer",
           "minimum": 1
         },
-        "teams": {
+        "teams": { "$ref": "#/$defs/webhook" },
+        "slack": { "$ref": "#/$defs/webhook" },
+        "incident_io": {
           "type": "object",
           "additionalProperties": false,
+          "description": "incident.io custom HTTP alert source. Each urgency tier for an issue has its own deduplication key.",
           "properties": {
-            "enabled": {
-              "type": "boolean"
-            },
-            "webhook_url": {
-              "type": "string"
-            },
-            "webhook_env": {
-              "type": "string",
-              "description": "Environment variable that holds the webhook address."
-            }
-          }
-        },
-        "slack": {
-          "type": "object",
-          "additionalProperties": false,
-          "properties": {
-            "enabled": {
-              "type": "boolean"
-            },
-            "webhook_url": {
-              "type": "string"
-            },
-            "webhook_env": {
-              "type": "string",
-              "description": "Environment variable that holds the webhook address."
-            }
+            "enabled": { "type": "boolean" },
+            "webhook_url": { "type": "string", "description": "HTTPS alert source URL on api.incident.io." },
+            "webhook_env": { "type": "string", "description": "Environment variable holding the source URL." },
+            "token_env": { "type": "string", "description": "Environment variable holding the source secret token." },
+            "exploited_only": { "type": "boolean", "default": false, "description": "Only send alerts with reported exploitation in the wild. Suppress new feed outage events. Delivery tests and the heartbeat are independent." }
           }
         },
         "email": {
@@ -182,6 +164,11 @@
           "default": 24,
           "description": "A source that stays down is announced once, then again after this many hours."
         },
+        "timeline_labels": {
+          "type": "object",
+          "description": "Display names for source and exploitation catalog IDs in alert timelines. Unlisted IDs are shown as received.",
+          "additionalProperties": {"type": "string", "pattern": "^(?!.*[\\r\\n])(?=.*\\S).+$"}
+        },
         "error_grace_minutes": {
           "type": "number",
           "minimum": 0,
@@ -211,6 +198,7 @@
               "enum": [
                 "teams",
                 "slack",
+                "incident_io",
                 "email"
               ],
               "description": "Where to send it. If this channel is not usable, any usable channel is used."
@@ -460,6 +448,11 @@
             "type": "integer",
             "minimum": 1
           },
+          "article_cve_fallback": {
+            "type": "boolean",
+            "default": false,
+            "description": "Read the selected article region only for dated bulletins without a CVE. Use a single distinct CVE as the identity, retaining the listing as the evidence."
+          },
           "article_selector": {
             "type": "string",
             "pattern": "^(?:[A-Za-z][\\w-]*(?:[.#][\\w-]+)?|[.#][\\w-]+)$"
@@ -618,6 +611,21 @@
           },
           "lowercase_id": {
             "type": "boolean"
+          },
+          "disputed_products": {
+            "type": "array",
+            "description": "CSAF product claims excluded for a reviewed document revision. Other documents and newer revisions remain eligible.",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["document", "updated", "products"],
+              "properties": {
+                "document": {"type": "string", "pattern": "^https://"},
+                "updated": {"type": "string", "format": "date-time"},
+                "products": {"type": "array", "minItems": 1, "items": {"type": "string", "pattern": "\\S"}},
+                "reason": {"type": "string"}
+              }
+            }
           },
           "score_by_name": {
             "type": "boolean"
@@ -807,6 +815,23 @@
           }
         },
         "allOf": [
+          {
+            "if": {"required": ["article_cve_fallback"], "properties": {"article_cve_fallback": {"const": true}}},
+            "then": {
+              "required": ["article_selector"],
+              "properties": {
+                "type": {"enum": ["rss", "html", "json"]},
+                "cve_scope": {"enum": ["primary", "document"]},
+                "date_from_article": {"const": false},
+                "issue_pattern": false,
+                "article_id_pattern": false
+              },
+              "anyOf": [
+                {"required": ["id_pattern"]},
+                {"required": ["issue_links"], "properties": {"issue_links": {"const": true}}}
+              ]
+            }
+          },
           {
             "if": {
               "properties": {
@@ -1379,6 +1404,21 @@
             "lowercase_id": {
               "type": "boolean"
             },
+            "disputed_products": {
+              "type": "array",
+              "description": "CSAF product claims excluded for a reviewed document revision. Other documents and newer revisions remain eligible.",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["document", "updated", "products"],
+                "properties": {
+                  "document": {"type": "string", "pattern": "^https://"},
+                  "updated": {"type": "string", "format": "date-time"},
+                  "products": {"type": "array", "minItems": 1, "items": {"type": "string", "pattern": "\\S"}},
+                  "reason": {"type": "string"}
+                }
+              }
+            },
             "score_by_name": {
               "type": "boolean"
             },
@@ -1488,6 +1528,13 @@
       "default": 60,
       "description": "After a pause, how far back the tool reaches to catch up on what it missed."
     },
+    "history_retention_days": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 36500,
+      "default": 90,
+      "description": "Keep this many full UTC days of decisions and poll history plus today. Referenced observations, accepted alerts and delivery attempts are preserved."
+    },
     "history_path": {
       "type": "string",
       "minLength": 1
@@ -1561,6 +1608,18 @@
     }
   },
   "$defs": {
+    "webhook": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "webhook_url": { "type": "string" },
+        "webhook_env": {
+          "type": "string",
+          "description": "Environment variable that holds the webhook address."
+        }
+      }
+    },
     "product": {
       "type": "object",
       "required": [
@@ -1740,6 +1799,7 @@
             "exploited",
             "exploited_at",
             "exploited_first_at",
+            "exploited_first_sources",
             "exploited_listed_at",
             "exploited_source_count",
             "exploited_sources",

@@ -43,6 +43,7 @@
       "exploited_source_count": "number of distinct origins after grouping related catalogs with evidence_groups",
       "exploited_at": "date of the latest exploitation evidence (some catalogs refresh this daily for old flaws)",
       "exploited_first_at": "earliest date a catalog is known to have listed it as exploited",
+      "exploited_first_sources": "catalogs with the earliest known exploitation listing, before later corroboration",
       "exploited_listed_at": "latest known listing start across catalogs. Baselines use claimed dates when available. Additions to a tracked complete catalog use local observation time. A partial listing added to a record read before uses local observation time. One in a record read for the first time keeps its claimed date",
       "cvss_changed_at": "when the tool saw the score of a flaw it already knew appear or change; empty for a flaw seen for the first time",
       "first_seen_at": "when the tool first saw this flaw at all (only for flaws that affect your products)",
@@ -75,7 +76,9 @@
     "act_now": {
       "rank": 1,
       "first_run": "send",
-      "label": "ACT NOW: exploited in the wild",
+      "label": "P1 · ACT NOW · exploited in the wild",
+      "timeline_dot": "red",
+      "incident_io_priority": "P1",
       "count_word": "exploited",
       "subject_prefix": "[ACT NOW] ",
       "email_colour": "#c62828",
@@ -86,6 +89,8 @@
       "rank": 2,
       "first_run": "send",
       "label": "VERIFY: exploited, product uncertain",
+      "timeline_dot": "yellow",
+      "incident_io_priority": "P2",
       "count_word": "to verify",
       "subject_prefix": "[VERIFY] ",
       "email_colour": "#835300",
@@ -96,7 +101,9 @@
       "chat_group_size": 8,
       "rank": 3,
       "first_run": "record",
-      "label": "PATCH SOON: priority review",
+      "label": "P2 · PATCH SOON · priority review",
+      "timeline_dot": "yellow",
+      "incident_io_priority": "P2",
       "count_word": "priority",
       "subject_prefix": "",
       "email_colour": "#b26a00",
@@ -170,9 +177,9 @@
       "tier": "verify",
       "when": { "all": [
         { "field": "exploited", "op": "==", "value": true },
-        { "field": "exploited_listed_at", "op": "within_days", "value": 14 }
+        { "field": "exploited_first_at", "op": "within_days", "value": 14 }
       ] },
-      "why": "{exploited_sources} reports exploitation for {vendor} {product}. Check the vendor advisory for {stack.name} and your installed version."
+      "why": "First known exploitation listing by {exploited_first_sources} on {exploited_first_at}. Check whether {stack.name} is affected."
     },
     {
       "name": "Security release or priority vendor notice",
@@ -234,9 +241,9 @@
       "when": { "all": [
         { "field": "stack.name", "op": "==", "value": "Windows" },
         { "field": "exploited", "op": "==", "value": true },
-        { "field": "exploited_listed_at", "op": "within_days", "value": 14 }
+        { "field": "exploited_first_at", "op": "within_days", "value": 14 }
       ] },
-      "why": "Listed as exploited by: {exploited_sources}. Newest listing {exploited_listed_at}; first listed {exploited_first_at}"
+      "why": "First known exploitation listing by {exploited_first_sources} on {exploited_first_at}."
     },
     {
       "name": "Exploited in the wild",
@@ -245,12 +252,19 @@
       "when": { "all": [
         { "not": { "field": "stack.name", "op": "==", "value": "Windows" } },
         { "field": "exploited", "op": "==", "value": true },
-        { "any": [
-          { "field": "exploited_listed_at", "op": "within_days", "value": 14 },
-          { "field": "verified_at", "op": "within_days", "value": 14 }
-        ] }
+        { "field": "exploited_first_at", "op": "within_days", "value": 14 }
       ] },
-      "why": "Listed as exploited by: {exploited_sources}. Newest listing {exploited_listed_at}; first listed {exploited_first_at}"
+      "why": "First known exploitation listing by {exploited_first_sources} on {exploited_first_at}."
+    },
+    {
+      "name": "Product confirmed after an exploitation report",
+      "tier": "act_now",
+      "when": { "all": [
+        { "not": { "field": "stack.name", "op": "==", "value": "Windows" } },
+        { "field": "exploited", "op": "==", "value": true },
+        { "field": "verified_at", "op": "within_days", "value": 14 }
+      ] },
+      "why": "Product match confirmed on {verified_at}. Exploitation reported by {exploited_sources}."
     },
     {
       "name": "High severity from a selected project",

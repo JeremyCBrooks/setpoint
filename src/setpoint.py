@@ -6,7 +6,7 @@ Run  python src/setpoint.py --help  for the options.
 This script holds NO alert rules. It only:
   1. collects facts about flaws from the sources,
   2. tests them against the catalog, local product definitions and configured rules,
-  3. delivers what the rules select (Teams webhook, Slack webhook, email over SMTP).
+  3. delivers what the rules select (Teams, Slack, incident.io or email over SMTP).
 Standard library only.
 """
 import alert_history
@@ -52,6 +52,9 @@ from advisory_feed import CVE_RE, READERS as ADVISORY_READERS, advisory_entries
 CONFIGURED_TYPES = (*ADVISORY_READERS, "cisa")
 
 USER_AGENT = "setpoint/2.0"
+LOG_BYTES = 10 * 1024 * 1024
+LOG_FILES = 5
+TIMELINE_DOTS = {"yellow": "🟡", "red": "🔴"}
 
 
 class ConfigError(Exception):
@@ -78,10 +81,10 @@ class PartialSourceError(Exception):
 FIELDS = {"reported_packages", "assessment_source", "confidentiality_impact", "integrity_impact", "availability_impact",
           "assessment_description", "advisory_id_basis", "advisory_category", "advisory_signals", "advisory_text", "verified_at", "advisory_source", "advised_at", "id", "has_cve", "title", "description", "text", "vendor", "product", "sources", "published", "updated",
           "cvss", "severity", "epss", "exploited", "exploited_sources", "exploited_source_count", "exploited_at", "exploited_first_at", "exploited_listed_at",
-          "in_cisa_kev", "ransomware", "publicly_disclosed", "attack_vector", "privileges_required",
+          "exploited_first_sources", "in_cisa_kev", "ransomware", "publicly_disclosed", "attack_vector", "privileges_required",
           "cvss_changed_at", "first_seen_at",
           "user_interaction", "stack.name", "stack.tags"}
-LIST_FIELDS = {"reported_packages", "advisory_signals", "exploited_sources", "sources", "stack.tags"}     # facts that hold several values
+LIST_FIELDS = {"reported_packages", "advisory_signals", "exploited_sources", "exploited_first_sources", "sources", "stack.tags"}
 LIST_OPS = {"contains", "matches", "exists"}                      # the operators that make sense on them
 _regex_cache = {}
 
@@ -253,6 +256,10 @@ def load_config(cfg_path, run=None, *, defer_inventory=False):
             raise ConfigError(f"tier {name!r}: chat_group_size must be a positive integer")
         if t.get("first_run","send") not in ("send","record"):
             raise ConfigError(f"tier {name!r}: first_run must be send or record")
+        if "timeline_dot" in t and (not isinstance(t["timeline_dot"], str) or t["timeline_dot"] not in TIMELINE_DOTS):
+            raise ConfigError(f"tier {name!r}: timeline_dot must be yellow or red")
+        if "incident_io_priority" in t and t["incident_io_priority"] not in ("P1", "P2", "P3", "P4"):
+            raise ConfigError(f"tier {name!r}: incident_io_priority must be P1, P2, P3 or P4")
     if not isinstance(rules.get("escalate_only", True), bool):
         raise ConfigError("escalate_only must be true or false")
 
@@ -500,6 +507,10 @@ def check_settings(cfg):
     number(enrichment.get("refresh_minutes", 1440), "enrichment.refresh_minutes", 1)
     number(enrichment.get("max_per_run", 10), "enrichment.max_per_run", 1, whole=True)
     number(cfg.get("health_minutes", 60), "health_minutes", 1)
+    if "history_retention_days" in cfg:
+        number(cfg["history_retention_days"], "history_retention_days", 1, whole=True)
+        if cfg["history_retention_days"] > 36500:
+            raise ConfigError("history_retention_days must be at most 36500")
     if "history_path" in cfg and (not isinstance(cfg["history_path"], str) or not cfg["history_path"].strip()):
         raise ConfigError("history_path needs a file name")
     if "http_cache_path" in cfg and not feed_io.valid_cache_folder(cfg["http_cache_path"]):
@@ -546,8 +557,10 @@ def check_settings(cfg):
                 raise ConfigError(f"sources.{key} needs vendor and product")
         if ((kind and key not in SOURCES) or "url" in opts) and not feed_io.https(opts.get("url")):
             raise ConfigError(f"sources.{key}.url needs an HTTPS endpoint")
-        if kind not in ADVISORY_READERS and opts.keys() & {"article_id_pattern","record_pattern","rss_id_link_pattern","article_ids_pattern"}:
-            raise ConfigError(f"sources.{key}: article_id_pattern, article_ids_pattern, record_pattern and rss_id_link_pattern require publication readers")
+        publication_options = opts.keys() & {"article_id_pattern", "record_pattern", "rss_id_link_pattern",
+                                             "article_ids_pattern", "article_cve_fallback"}
+        if kind not in ADVISORY_READERS and publication_options:
+            raise ConfigError(f"sources.{key}: {sorted(publication_options)[0]} requires a publication reader")
         if "article_trailing_slash" in opts and (kind!="rss" or not opts.get("article_selector")
                 or not isinstance(opts["article_trailing_slash"],bool)):
             raise ConfigError(f"sources.{key}.article_trailing_slash needs a boolean, RSS and article_selector")
@@ -556,7 +569,7 @@ def check_settings(cfg):
                 csaf_reader.validate(opts)
             except ValueError as exc:
                 raise ConfigError(f"sources.{key}: {exc}") from exc
-        elif opts.keys() & {"index_format","document_pattern","document_template","lowercase_id","score_by_name"}:
+        elif opts.keys() & {"index_format","document_pattern","document_template","lowercase_id","score_by_name","disputed_products"}:
             raise ConfigError(f"sources.{key}: CSAF options require csaf")
         if kind=="cve_changes" or profile and profile["properties"]["type"]["const"]=="cve_changes":
             try:
@@ -647,6 +660,10 @@ def check_settings(cfg):
     delivery = cfg.get("delivery", {})
     if not isinstance(delivery, dict):
         raise ConfigError("delivery must be an object")
+    labels = delivery.get("timeline_labels", {})
+    if not isinstance(labels, dict) or not all(isinstance(v, str) and v.strip() and "\n" not in v
+                                               and "\r" not in v for v in labels.values()):
+        raise ConfigError("delivery.timeline_labels must map IDs to non-empty single-line names")
     for name, default, minimum in (("lookback_days", 14, 0.01), ("timeout_seconds", 60, 1),
                                    ("max_catch_up_days", 60, 1), ("lock_stale_minutes", 60, 1)):
         number(cfg.get(name, default), name, minimum)
@@ -663,13 +680,15 @@ def check_settings(cfg):
         raise ConfigError(f"delivery.heartbeat.hour must be between 0 and 23, got {beat['hour']!r}")
     if "channel" in beat and not (isinstance(beat["channel"], str) and beat["channel"] in SENDERS):
         raise ConfigError(f"delivery.heartbeat.channel must be one of {', '.join(SENDERS)}, got {beat['channel']!r}")
-    for name in ("teams","slack","email"):
+    for name in SENDERS:
         channel = delivery.get(name, {})
         if not isinstance(channel, dict) or not isinstance(channel.get("enabled", True), bool):
             raise ConfigError(f"delivery.{name} must be an object with a boolean enabled setting")
-        for key in ("webhook_url","webhook_env","password_env","smtp_host","username","from"):
+        for key in ("webhook_url","webhook_env","token_env","password_env","smtp_host","username","from"):
             if key in channel and not isinstance(channel[key], str):
                 raise ConfigError(f"delivery.{name}.{key} must be text")
+    if not isinstance(delivery.get("incident_io", {}).get("exploited_only", False), bool):
+        raise ConfigError("delivery.incident_io.exploited_only must be a boolean")
     email = delivery.get("email", {})
     if "smtp_port" in email:
         number(email["smtp_port"], "delivery.email.smtp_port", 1, whole=True)
@@ -1563,6 +1582,8 @@ def derive(m):
         m["exploited_listed_at"] = max(m["exploited_since"].values())   # most recent catalog to start listing it
     else:
         m["exploited_listed_at"] = m["exploited_first_at"]
+    m["exploited_first_sources"] = sorted(name for name, when in m["exploited_since"].items()
+                                          if when == m["exploited_first_at"])
     m["exploited_source_count"] = len(m["exploited_sources"])
     m["in_cisa_kev"] = "cisa-kev" in m["exploited_sources"]
     m["text"] = " | ".join([m["title"], m["description"]] + sorted({f"{v} {p}".strip() for v, p in m["pairs"]}))
@@ -1749,11 +1770,13 @@ def matched_products(finding, products):
             if status == "confirmed"]
 
 
-def render(template, ctx):
+def render(template, ctx, labels=None):
     """Fill {field} placeholders in a rule's 'why' text. Dotted names such as {stack.name} work too."""
     def show(m):
         v = lookup(ctx, m.group(1))
         if isinstance(v, list):
+            if labels and m.group(1) in ("exploited_sources", "exploited_first_sources"):
+                v = [labels.get(name, name) for name in v]
             return ", ".join(map(str, v)) or "n/a"
         if isinstance(v, datetime):
             return v.date().isoformat()
@@ -1814,16 +1837,20 @@ def uses_advisory(condition):
     return any(uses_advisory(c) for c in condition.get("all", condition.get("any", [])))
 
 
-def apply_rules(findings, conf):
+def apply_rules(findings, conf, *, matched_pairs=None):
     """Turn findings into alerts. Keep the most urgent tier per flaw."""
     alerts = []
+    sources = conf.get("cfg", {}).get("sources", {})
+    labels = conf.get("cfg", {}).get("delivery", {}).get("timeline_labels", {})
     for f in findings.values():
-        by_tier = {}
+        by_tier, pages = {}, {}
         for hit in assess(f, conf):
             p, ctx = hit["product"], hit["ctx"]
             for r, fired in hit["results"]:
                 if fired:
                     ctx = hit["matched"][r["name"]]
+                    if matched_pairs is not None:
+                        matched_pairs.setdefault((f["id"], r["tier"]), set()).add((ctx["vendor"], ctx["product"]))
                     a = by_tier.setdefault(r["tier"], {"stack": [], "why": [], "rules": [],
                                                        "assessment_sources": [], "score": ctx["cvss"],
                                                        "applicability": hit["status"],
@@ -1832,13 +1859,18 @@ def apply_rules(findings, conf):
                                                        "_published": ctx["published"]})
                     if r.get("send_on_first_run"):
                         a["send_on_first_run"] = True
-                    if ctx.get("advisory_link") and uses_advisory(r["when"]):
-                        a["link"] = ctx["advisory_link"]
-                        a["_title"] = ctx["title"]
                     source = ctx.get("assessment_source")
+                    if ctx.get("advisory_link") and uses_advisory(r["when"]):
+                        pages[r["tier"]] = (ctx["advisory_link"], ctx["title"])
+                    elif r["tier"] not in pages:
+                        # Product labels can differ between a bulletin and its structured rating.
+                        page = csaf_reader.advisory_page(sources.get(source, {}), ctx.get("_rating_link"),
+                                                         f.get("records", ()))
+                        if page:
+                            pages[r["tier"]] = (page["link"], page["title"] or ctx["_rating_title"])
                     if source and source not in a["assessment_sources"]:
                         a["assessment_sources"].append(source)
-                    why = render(r.get("why") or r["name"], ctx)
+                    why = render(r.get("why") or r["name"], ctx, labels)
                     a["stack"] += [p["name"]] if p["name"] not in a["stack"] else []
                     a["why"] += [why] if why not in a["why"] else []
                     a["rules"] += [r["name"]] if r["name"] not in a["rules"] else []
@@ -1847,7 +1879,9 @@ def apply_rules(findings, conf):
             published = by_tier[t].pop("_published")
             when = f["exploited_at"] or published or f["updated"]
             title = by_tier[t].pop("_title")
-            alerts.append({"tier": t, "id": f["id"], **by_tier[t],
+            if t in pages:
+                by_tier[t]["link"], title = pages[t]
+            alerts.append({"tier": t, "id": f["id"], "exploited": f["exploited"], **by_tier[t],
                            "title": (title or "Affects: " + ", ".join(by_tier[t]["stack"]))[:220],
                            "date": when.isoformat() if when else None})
     alerts.sort(key=lambda a: a["date"] or "", reverse=True)       # newest first...
@@ -1904,21 +1938,96 @@ def subject(alerts, tiers, notice):
     return notice["title"] if notice else headline(alerts, tiers)
 
 
+def alert_timeline(finding, alert, seen, tiers, now, labels, pairs):
+    """Snapshot the observations available at decision time, including earlier recorded levels."""
+    moments = {}
+
+    def add(when, text, *, row=None, relevant=True, tier=None):
+        if when and when <= now:
+            minute = when.astimezone(timezone.utc).strftime("%Y-%m-%d %H:%M")
+            sources, levels = moments.setdefault(minute, ({}, []))
+            if tier is not None:
+                dot = TIMELINE_DOTS.get(tier.get("timeline_dot"), "•")
+                levels.append((when, dot, text + tier["label"]))
+            else:
+                scores, reporters = sources.setdefault(text, (set(), set()))
+                if relevant and row.get("cvss") is not None:
+                    scores.add(row["cvss"])
+                reporters.update(row.get("exploited_sources") or ())
+
+    for row in finding["records"]:
+        incidental = row.get("advisory_id_basis") == "body" and not row["pairs"] and row.get("cvss") is None
+        if not row.get("exploited_sources") and (row.get("daily_score") or incidental):
+            continue
+        relevant = not row["pairs"] or not pairs.isdisjoint(row["pairs"])
+        # Exploitation is evidence for the CVE, even if the catalog names
+        # an upstream component. Its score stays with that component.
+        if relevant or row.get("exploited_sources"):
+            add(row.get("observed_at"), row["sources"][0], row=row, relevant=relevant)
+    for tier, settings in tiers.items():
+        add(parse_dt(seen.get(f"{tier}|{alert['id']}")), "Recorded ", tier=settings)
+    add(now, "→ ", tier=tiers[alert["tier"]])
+    lines = []
+    transitions = set()
+    for minute, (sources, levels) in sorted(moments.items()):
+        entries = []
+        for source, (scores, reporters) in sorted(sources.items()):
+            name = labels.get(source, source)
+            if scores:
+                name += " (CVSS " + ", ".join(str(score) for score in sorted(scores)) + ")"
+            later = {r for r in reporters if r in finding["exploited_since"]
+                     and finding["exploited_since"][r] > finding["exploited_first_at"]}
+            for group, phrase in ((reporters - later, "exploitation reported by "), (later, "corroborated by ")):
+                if group:
+                    name += " (" + phrase + ", ".join(sorted(labels.get(r, r) for r in group)) + ")"
+            entries.append(name)
+        detail = " · ".join(entries)
+        if len(detail) > 140:
+            detail = detail[:137] + "..."
+        dot = "•"
+        if levels:
+            transitions.add(len(lines))
+            levels.sort(key=lambda level: level[0])
+            _, dot, first = levels[0]
+            detail = " · ".join(filter(None, [detail, first]))
+            for _, marker, label in levels[1:]:
+                detail += f" · {marker} {label}"
+        lines.append(f"{dot} {minute}  {detail}")
+    if len(lines) > 8:
+        # Keep the first observation, then favour level changes over routine updates.
+        priority = sorted(range(1, len(lines)), key=lambda i: (i in transitions, i), reverse=True)
+        lines = [lines[0], f"… {len(lines) - 7} entries omitted …", *(lines[i] for i in sorted(priority[:6]))]
+    return "\n".join(["Timeline (UTC)", *lines])
+
+
 def plain_text(alerts, errors, tiers, notice=None):
     lines = list(notice["lines"]) if notice else []
     for a in alerts:
         lines += [f"[{tiers[a['tier']]['label']}] {', '.join(a['stack'])}", f"  {a['id']}  {a['title']}",
-                  f"  {' / '.join(a['why'])}", f"  {a['link']}", ""]
+                  f"  {' / '.join(a['why'])}"]
+        if a.get("timeline"):
+            lines.extend(["", a["timeline"]])
+        if a["link"]:
+            lines.append(f"  {a['link']}")
+        lines.append("")
         if a.get("references"):
             lines.append(", ".join(vid for vid,_ in a["references"]))
     lines += [f"Source failed: {e}" for e in errors]
     return "\n".join(lines)
 
 
-def post_json(url, payload, timeout):
-    req = urllib.request.Request(url, data=json.dumps(payload).encode("utf-8"),
+def json_body(payload):
+    return json.dumps(payload).encode("utf-8")
+
+
+def post_json(url, payload, timeout, *, bearer=None):
+    req = urllib.request.Request(url, data=json_body(payload),
                                  headers={"Content-Type": "application/json", "User-Agent": USER_AGENT})
-    with urllib.request.urlopen(req, timeout=timeout) as resp:
+    send = urllib.request.urlopen
+    if bearer:
+        req.add_unredirected_header("Authorization", "Bearer " + bearer)
+        send = urllib.request.build_opener(feed_io.NoRedirect).open
+    with send(req, timeout=timeout) as resp:
         return resp.status
 
 
@@ -1926,7 +2035,10 @@ def more_note(alerts, shown):
     return [f"...and {len(alerts) - len(shown)} more in the log file."] if len(alerts) > len(shown) else []
 
 
-def send_teams(ch, alerts, errors, tiers, limit, timeout, notice=None):
+TEAMS_MAX_BYTES = 28_000
+
+
+def teams_payload(alerts, errors, tiers, limit, notice=None):
     shown = alerts[:limit]   # everything in the payload comes from this slice, so its size does not grow with the batch
     title = subject(alerts, tiers, notice)
     body = [{"type": "TextBlock", "size": "Large", "weight": "Bolder", "wrap": True, "text": title}]
@@ -1942,6 +2054,8 @@ def send_teams(ch, alerts, errors, tiers, limit, timeout, notice=None):
         if a.get("references"):
             links = " · ".join(f"[{vid}]({url})" for vid,url in a["references"])
             body.append({"type":"TextBlock","wrap":True,"text":links})
+        if a.get("timeline"):
+            body.append({"type": "TextBlock", "wrap": True, "text": a["timeline"].replace("\n", "\n\n")})
         if a["link"]:
             body.append({"type": "TextBlock", "wrap": True, "text": f"[Details]({a['link']})"})
     for line in more_note(alerts, shown):
@@ -1953,6 +2067,26 @@ def send_teams(ch, alerts, errors, tiers, limit, timeout, notice=None):
                "attachments": [{"contentType": "application/vnd.microsoft.card.adaptive",
                                 "content": {"$schema": "http://adaptivecards.io/schemas/adaptive-card.json",
                                             "type": "AdaptiveCard", "version": "1.4", "body": body}}]}
+    return payload
+
+
+def teams_pages(page, errors, tiers, limit):
+    """Split before delivery so each successful subpage has its own checkpoint."""
+    if len(page) > 1:
+        payload = teams_payload([chat_row(group) for group in page], errors, tiers, limit)
+        if len(json_body(payload)) > TEAMS_MAX_BYTES:
+            middle = len(page) // 2
+            yield from teams_pages(page[:middle], errors, tiers, limit)
+            yield from teams_pages(page[middle:], [], tiers, limit)
+            return
+    yield page
+
+
+def send_teams(ch, alerts, errors, tiers, limit, timeout, notice=None):
+    payload = teams_payload(alerts, errors, tiers, limit, notice)
+    if len(json_body(payload)) > TEAMS_MAX_BYTES:
+        # A single card can fit even when its duplicate plain-text fallback does not.
+        payload["text"] = payload["summary"]
     post_json(ch["url"], payload, timeout)
 
 
@@ -1967,19 +2101,91 @@ def send_slack(ch, alerts, errors, tiers, limit, timeout, notice=None):
     blocks = [{"type": "header", "text": {"type": "plain_text", "text": title[:150]}}]
     for a in shown:
         t = tiers[a["tier"]]
-        text = (f"{t.get('slack_icon', '')} *{esc(t['label'])}* | {esc(', '.join(a['stack']))}\n"
-                f"*{esc(a['id'])}* {esc(a['title'])}\n_{esc(' / '.join(a['why']))}_")
+        heading = (f"{t.get('slack_icon', '')} *{esc(t['label'])}* | {esc(', '.join(a['stack']))}\n"
+                   f"*{esc(a['id'])}* {esc(a['title'])}")
+        links = ""
         if a.get("references"):
-            links = " · ".join(f"<{url}|{vid}>" for vid,url in a["references"])
-            text = text[:max(0,2899-len(links))] + "\n" + links
+            links = "\n" + " · ".join(f"<{url}|{vid}>" for vid,url in a["references"])
         if a["link"]:
-            text += f"\n<{a['link']}|Details>"
+            links += f"\n<{a['link']}|Details>"
+        timeline = ""
+        if a.get("timeline"):
+            title_line, _, entries = esc(a["timeline"]).partition("\n")
+            timeline = f"\n\n*{title_line}*\n{entries}"
+        # Keep the identity and advisory intact when Slack escaping expands the timeline.
+        room = 2900 - len(heading) - len(links)
+        if len(timeline) > room:
+            timeline = "\n… timeline omitted for length …"
+        reason = esc(" / ".join(a["why"]))
+        budget = room - len(timeline) - 3
+        if len(reason) > budget:
+            reason = reason[:max(0, budget - 1)] + "…"
+        text = heading + (f"\n_{reason}_" if budget > 0 else "") + timeline + links
         blocks += [{"type": "divider"}, {"type": "section", "text": {"type": "mrkdwn", "text": text[:2900]}}]
     closing = ([esc(line) for line in (notice or {}).get("lines", [])] + more_note(alerts, shown)
                + [f":x: Source failed: {esc(e)}" for e in errors])
     if closing:
         blocks.append({"type": "section", "text": {"type": "mrkdwn", "text": "\n".join(closing)[:2900]}})
     post_json(ch["url"], {"text": title, "blocks": blocks}, timeout)
+
+
+def incident_description(alert, errors, tiers, notice):
+    """Keep priority in metadata without changing shared alerts or advisory text."""
+    timeline = alert.get("timeline", "")
+    labels = {}
+    for name, tier in tiers.items():
+        label = tier["label"]
+        priority = tier.get("incident_io_priority")
+        plain = label.removeprefix(f"{priority} · ") if priority else label
+        labels[name] = {"label": plain}
+        if plain != label:
+            for marker in ("Recorded ", "→ "):
+                timeline = timeline.replace(marker + label, marker + plain)
+    return plain_text([{**alert, "timeline": timeline}], errors, labels, notice)
+
+
+def send_incident_io(ch, alerts, errors, tiers, limit, timeout, notice=None):
+    """Reuse the issue and tier key on retries so an escalation gets its own alert."""
+    if alerts:
+        alert, = alerts
+        title = f"{alert['id']} | {', '.join(alert['stack'])} | {alert['title']}"
+        description = incident_description(alert, errors, tiers, notice)
+        key = alert_key(alert)
+        metadata = {"id": alert["id"], "tier": alert["tier"], "test": alert["id"] == "TEST-0000"}
+        priority = tiers[alert["tier"]].get("incident_io_priority")
+        if priority:
+            metadata["priority_id"] = priority
+    elif notice:
+        title = notice["title"]
+        description = plain_text([], errors, tiers, notice)
+        key = "heartbeat"
+        metadata = {"kind": key}
+    else:
+        for source, details in source_groups(errors).items():
+            send_incident_source(ch, source, details, timeout)
+        return
+    payload = {"title": title, "description": description,
+               "status": "resolved" if notice else "firing", "metadata": metadata,
+               "deduplication_key": "setpoint:" + key}
+    if alerts and feed_io.https(alert["link"]):
+        payload["source_url"] = alert["link"]
+    post_json(ch["url"], payload, timeout, bearer=ch["token"])
+
+
+def source_groups(errors):
+    grouped = {}
+    for error in errors:
+        grouped.setdefault(error.partition(":")[0], []).append(error)
+    return grouped
+
+
+def send_incident_source(ch, source, errors, timeout):
+    title = f"Setpoint source failure · {source}"
+    payload = {"title": title, "deduplication_key": f"setpoint:sources:{source}",
+               "metadata": {"kind": "sources", "source": source},
+               "status": "firing" if errors else "resolved",
+               "description": "\n".join(errors) or f"{source} is no longer reporting a failure."}
+    post_json(ch["url"], payload, timeout, bearer=ch["token"])
 
 
 class PartialEmailDelivery(Exception):
@@ -2003,6 +2209,8 @@ def send_email(ch, alerts, errors, tiers, limit, timeout, notice=None):
         rows.append(f'<p style="margin:0 0 14px 0"><b style="color:{escape(t.get("email_colour", "#333"))}">'
                     f'{escape(t["label"])}</b> | {escape(", ".join(a["stack"]))}<br><b>{escape(a["id"])}</b> '
                     f'{escape(a["title"])}<br><span style="color:#555">{escape(" / ".join(a["why"]))}</span>{link}</p>')
+        if a.get("timeline"):
+            rows.append(f'<pre style="white-space:pre-wrap">{escape(a["timeline"])}</pre>')
     rows += [f'<p style="color:#c62828">Source failed: {escape(e)}</p>' for e in errors]
     msg = EmailMessage()
     msg["Subject"] = title
@@ -2034,16 +2242,27 @@ def send_email(ch, alerts, errors, tiers, limit, timeout, notice=None):
             raise PartialEmailDelivery({recipient_key(address) for address in refused})
 
 
-SENDERS = {"teams": send_teams, "slack": send_slack, "email": send_email}
+WEBHOOKS = {"teams": send_teams, "slack": send_slack, "incident_io": send_incident_io}
+SENDERS = {**WEBHOOKS, "email": send_email}
 
 
-def active_channels(delivery):
+def active_channels(delivery, *, warn=None):
     """Return {name: settings} for every channel that is enabled and fully configured."""
     out = {}
-    for name in ("teams", "slack"):
+    for name in WEBHOOKS:
         c = delivery.get(name, {})
         url = c.get("webhook_url") or os.environ.get(c.get("webhook_env") or "", "")
-        if c.get("enabled", True) and url:
+        if not c.get("enabled", True) or not url:
+            continue
+        if name == "incident_io":
+            token = os.environ.get(c.get("token_env") or "", "").strip()
+            if not token or not feed_io.https(url) or urllib.parse.urlsplit(url).hostname != "api.incident.io":
+                if warn:
+                    warn("WARNING: incident_io inactive. Check the HTTPS URL on api.incident.io and the "
+                         "source secret in the environment variable named by token_env.")
+                continue
+            out[name] = {"url": url, "token": token, "exploited_only": c.get("exploited_only", False)}
+        else:
             out[name] = {"url": url}
     e = delivery.get("email", {})
     if e.get("enabled", True) and e.get("smtp_host") and e.get("to") and e.get("from"):
@@ -2055,13 +2274,19 @@ def chat_row(group):
     if len(group)==1:
         return group[0]
     first = group[0]
+    shared = first.get("timeline", "")
+    if any(a.get("timeline", "") != shared for a in group):
+        shared = ""
     return {**first, "group_count":len(group), "id":f"{len(group)} CVEs",
-            "title":first["date"][:10], "why":first["rules"], "link":"",
+            "title":first["date"][:10], "why":first["rules"], "link":"", "timeline":shared,
             "references":[(a["id"],a["link"]) for a in group]}
 
 
-def deliver(channels, new, errors, pending, tiers, limit, timeout, checkpoint=None, audit=None, deferred=()):
+def deliver(channels, new, errors, pending, tiers, limit, timeout, checkpoint=None, audit=None, deferred=(),
+            *, error_channels=None, senders=None):
     """Commit each accepted batch. A failed channel resumes at its first unconfirmed alert."""
+    if senders is None:
+        senders = SENDERS
     queues = queue_for(channels, new, pending, tiers)
     failures = []
     for name, ch in channels.items():
@@ -2074,11 +2299,16 @@ def deliver(channels, new, errors, pending, tiers, limit, timeout, checkpoint=No
             print(message)
             failures.append(message)
         batch = [a for a in waiting if a["tier"] in tiers]
-        if not batch and not errors:
+        channel_errors = errors if error_channels is None or name in error_channels else []
+        if not batch and not channel_errors:
             continue
-        size = min(limit, (SLACK_MAX_BLOCKS - 2) // 2) if name == "slack" else limit
+        size = min(limit, {"slack": (SLACK_MAX_BLOCKS - 2) // 2, "incident_io": 1}.get(name, limit))
         remaining = {alert_key(a): a for a in batch}
-        for index, page in enumerate(delivery_pages(name, batch, tiers, size)):
+        pages = delivery_pages(name, batch, tiers, size)
+        if name == "teams":
+            pages = (part for i, page in enumerate(pages)
+                     for part in teams_pages(page, channel_errors if i == 0 else [], tiers, size))
+        for index, page in enumerate(pages):
             retry = page[0][0].get("email_retry") if page else None
             destination = {**ch, "email_retry": retry} if retry else ch
             chunk = [a for group in page for a in group]
@@ -2088,7 +2318,7 @@ def deliver(channels, new, errors, pending, tiers, limit, timeout, checkpoint=No
                     del a["email_retry"]
             started = clock().isoformat()
             try:
-                SENDERS[name](destination, [chat_row(g) for g in page], errors if not index else [], tiers, size, timeout)
+                senders[name](destination, [chat_row(g) for g in page], channel_errors if not index else [], tiers, size, timeout)
             except PartialEmailDelivery as exc:
                 failures.append(f"{name}: {exc}")
                 print(f"  {name}: {exc}." + (" Will retry only those recipients." if checkpoint else ""))
@@ -2132,6 +2362,74 @@ def scheduled_intervals(cfg):
     return {name: minutes for name, minutes in cfg.get("poll_minutes", {}).items() if name in readers}
 
 
+def rotate_log(path, incoming=0):
+    if not path.exists():
+        return
+    size = path.stat().st_size
+    if size and size + incoming >= LOG_BYTES:
+        for i in range(LOG_FILES - 1, 0, -1):
+            source = Path(f"{path}.{i-1}") if i > 1 else path
+            if source.exists():
+                source.replace(f"{path}.{i}")
+
+
+@contextlib.contextmanager
+def watch_output():
+    target = os.environ.get("SETPOINT_WATCH_LOG")
+    if not target:
+        yield
+        return
+    path = Path(target)
+    stderr = sys.stderr
+
+    def warn(exc):
+        with contextlib.suppress(OSError):
+            print(f"Watcher log unavailable ({type(exc).__name__}). Using standard output.", file=stderr)
+
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        rotate_log(path)
+        stream = path.open("a", encoding="utf-8", buffering=1)
+    except OSError as exc:
+        warn(exc)
+        stream = None
+
+    # Both redirects share a file. A failed write disables it for this cycle
+    # only. The service manager may also send stdout and stderr to that disk.
+    log = stream
+
+    class Output:
+        def __init__(self, fallback):
+            self.fallback = fallback
+
+        def write(self, text):
+            nonlocal log
+            if log is not None:
+                try:
+                    return log.write(text)
+                except OSError as exc:
+                    log = None
+                    warn(exc)
+            with contextlib.suppress(OSError):
+                return self.fallback.write(text)
+            return 0
+
+        def flush(self):
+            with contextlib.suppress(OSError):
+                (log or self.fallback).flush()
+
+    try:
+        with contextlib.redirect_stdout(Output(sys.stdout)), contextlib.redirect_stderr(Output(stderr)):
+            yield
+    finally:
+        if stream is not None:
+            try:
+                stream.close()
+            except OSError as exc:
+                if log is not None:
+                    warn(exc)
+
+
 def watch(args, minutes):
     """Each iteration reloads settings and uses the usual single-run lock and durable queues."""
     def schedule(cfg, coverage):
@@ -2142,27 +2440,32 @@ def watch(args, minutes):
         delay = minutes * 60 - (time.monotonic() - started)
         now = clock()
         for name, interval in intervals.items():
-            deadline = poll_deadline(coverage.get(name, {}), interval)
+            record = coverage.get(name, {})
+            deadline = poll_deadline(record, interval)
             if deadline:
                 delay = min(delay, (deadline - now).total_seconds())
+            elif record.get("backlog"):
+                pause = cfg.get("sources", {}).get(name, {}).get("pause_seconds", 0)
+                delay = min(delay, max(60, pause))
 
     try:
         while True:
             started = time.monotonic()
             delay = None
-            try:
-                status = main(args, on_complete=schedule)
-            except Exception as exc:
-                # Exceptions may contain credentials or private configuration.
-                frame = traceback.extract_tb(exc.__traceback__, limit=-1)[0]
-                print(f"Cycle failed with {type(exc).__name__} at "
-                      f"{Path(frame.filename).name}:{frame.name}:{frame.lineno}. "
-                      "Retrying next cycle.", file=sys.stderr)
-            else:
-                if status == 2:
-                    return status
-                if status:
-                    print("Cycle incomplete. Check the run output and --health. Retrying next cycle.")
+            with watch_output():
+                try:
+                    status = main(args, on_complete=schedule)
+                except Exception as exc:
+                    # Exceptions may contain credentials or private configuration.
+                    frame = traceback.extract_tb(exc.__traceback__, limit=-1)[0]
+                    print(f"Cycle failed with {type(exc).__name__} at "
+                          f"{Path(frame.filename).name}:{frame.name}:{frame.lineno}. "
+                          "Retrying next cycle.", file=sys.stderr)
+                else:
+                    if status == 2:
+                        return status
+                    if status:
+                        print("Cycle incomplete. Check the run output and --health. Retrying next cycle.")
             if delay is None:
                 delay = minutes * 60 - (time.monotonic() - started)
             time.sleep(max(1, delay))
@@ -2208,7 +2511,7 @@ def main(argv=None, *, on_complete=None):
     cfg, tiers = conf["cfg"], conf["tiers"]
     state_path = conf["state_path"]
     delivery = cfg.get("delivery", {})
-    channels = active_channels(delivery)
+    channels = active_channels(delivery, warn=print if "--check" in flags else None)
     limit, timeout = delivery.get("max_alerts_per_message", 15), cfg.get("timeout_seconds", 60)
 
     if "--watch" in flags:
@@ -2243,6 +2546,8 @@ def main(argv=None, *, on_complete=None):
         print(f"Ignore entries: {len(conf['ignores'])}")
         print("Tiers:", ", ".join(f"{t} (rank {d['rank']})" for t, d in sorted(tiers.items(), key=lambda x: x[1]["rank"])))
         print("Delivery channels configured:", ", ".join(channels) or "none")
+        if delivery.get("incident_io", {}).get("exploited_only"):
+            print("incident.io: known exploitation only")
         if not channels:
             print("Delivery inactive. A normal run will stop before collecting data.")
         for name, reader in readers.items():
@@ -2259,6 +2564,7 @@ def main(argv=None, *, on_complete=None):
         tier = max(tiers, key=lambda t: tiers[t]["rank"])
         test = {"tier": tier, "id": "TEST-0000", "stack": ["Test"], "title": "This is a test alert from setpoint.py",
                 "why": ["Nothing is wrong; this checks delivery."], "rules": ["test"], "link": "", "date": None, "score": None}
+        channels.get("incident_io", {}).pop("exploited_only", None)  # Explicit tests exercise every active channel.
         _, failures = deliver(channels, [test], [], {}, tiers, limit, timeout)
         return 1 if failures else 0
 
@@ -2292,7 +2598,7 @@ def main(argv=None, *, on_complete=None):
 
 # What a source's coverage record says about the attempt itself; everything else is the reader's own
 # position (a cursor, a queue, a scan in progress).
-ATTEMPT_FIELDS = ("success", "count", "retry_from", "started", "failures", "attempted", "problem")
+ATTEMPT_FIELDS = ("success", "count", "retry_from", "started", "failures", "attempted", "problem", "backlog")
 RETRY_MINUTES = 5       # delay before the second retry; it doubles from there, up to the source's interval
 
 
@@ -2378,6 +2684,8 @@ def gather(options_for, products, cutoff, timeout, say=print, readers=None):
         start, since = recovery_window(progress, name, cutoff, opts)
         if start < cutoff:
             opts = {**opts, "all_history": True}
+        # A request for an early wake applies to one attempt only.
+        progress.get(name, {}).pop("backlog", None)
         before = position(progress.get(name, {}))
         try:
             got = checked_read(fn, {**opts, "_name": name}, products, start, timeout)
@@ -2641,9 +2949,10 @@ def judge(conf, state, facts, rule_time, baseline, *, track_selection=False, exp
     for vid, finding in findings.items():
         groups.setdefault(finding["rule_time"], {})[vid] = finding
     alerts = []
+    matched_pairs = {}
     for since, group in groups.items():
         with clock_set(since):
-            alerts.extend(apply_rules(group, conf))
+            alerts.extend(apply_rules(group, conf, matched_pairs=matched_pairs))
     queue = state.setdefault("unresolved", {})
     for vid, finding in findings.items():
         if finding.get("verified_at"):
@@ -2664,8 +2973,13 @@ def judge(conf, state, facts, rule_time, baseline, *, track_selection=False, exp
                 state["seen"].pop(key, None)
     # Outstanding work prevents requeueing without claiming that a sender has accepted it.
     outstanding = {alert_key(a) for batch in state.get("pending", {}).values() for a in batch}
-    return findings, by_urgency([a for a in alerts if is_new(a, state["seen"], conf)
-                                and is_new(a, outstanding, conf)], conf["tiers"])
+    new = by_urgency([a for a in alerts if is_new(a, state["seen"], conf)
+                      and is_new(a, outstanding, conf)], conf["tiers"])
+    labels = cfg.get("delivery", {}).get("timeline_labels", {})
+    for a in new:
+        a["timeline"] = alert_timeline(findings[a["id"]], a, state["seen"], conf["tiers"], now, labels,
+                                       matched_pairs[a["id"], a["tier"]])
+    return findings, new
 
 
 def first_run_policy(alerts, tiers, state, now):
@@ -2800,7 +3114,8 @@ def recover_receipt(path, state):
             state["pending"][name] = remaining
         else:
             state.get("pending", {}).pop(name, None)
-        state["seen"].update(keys)
+        for key, stamp in keys.items():
+            state["seen"].setdefault(key, stamp)
     if data.get("heartbeat"):
         state["heartbeat"] = data["heartbeat"]
 
@@ -2879,22 +3194,65 @@ def run_lock(path, stale_minutes):
 
 
 def told_sources(previous):
-    """Failing sources the reader already knows about. Older state recorded only the names."""
-    return previous.get("announced", previous.get("names", []) if previous.get("notified_at") else [])
+    """Last successful notice per source. Older checkpoints shared one timestamp."""
+    told = previous.get("announced", previous.get("names", []))
+    if isinstance(told, dict):
+        return told
+    return dict.fromkeys(told, previous.get("notified_at"))
 
 
-def due_source_notice(errors, previous, reminder_hours, grace_minutes=0):
-    """Should a source failure be announced by itself? Only one that has lasted grace_minutes, and then when
-    the reader has not been told about it, or when the last announcement is older than reminder_hours.
-    Otherwise a failure that clears by itself, or a long outage, would message every run.
-    Returns (due, failing names, when each began failing, names that have lasted)."""
-    names, now = sorted({e.split(":")[0] for e in errors}), clock()
-    began = previous.get("since", {})
-    since = {name: began.get(name) if parse_dt(began.get(name)) else now.isoformat() for name in names}
-    lasting = [name for name in names if now - parse_dt(since[name]) >= timedelta(minutes=grace_minutes)]
-    last = parse_dt(previous.get("notified_at"))
-    overdue = not last or (now - last) >= timedelta(hours=reminder_hours)
-    return bool(lasting) and (bool(set(lasting) - set(told_sources(previous))) or overdue), names, since, lasting
+def source_notices(summary, delivery, new, final):
+    """Include every failure with alerts and only due failures in standalone notices."""
+    if new:
+        return summary.errors
+    if not final or not summary.errors:
+        return []
+    now = clock()
+    grace = delivery.get("error_grace_minutes", 0) * 60
+    reminder = delivery.get("error_reminder_hours", 24) * 3600
+    due = set()
+    for name, start in summary.since.items():
+        if name in summary.announced or (now - parse_dt(start)).total_seconds() < grace:
+            continue
+        last = parse_dt(summary.previous_notices.get(name))
+        if not last or (now - last).total_seconds() >= reminder:
+            due.add(name)
+    return [error for error in summary.errors if error.partition(":")[0] in due]
+
+
+def sync_incident_sources(ch, previous, summary, notices, timeout):
+    """Resolve only accepted standalone events, after all readers have finished."""
+    opened = set(previous.get("incident_io_open", []))
+    retry = set(previous.get("incident_io_retry", [])) & summary.since.keys()
+    current = source_groups(summary.errors)
+    if ch and ch.get("exploited_only"):
+        # Still resolve previously opened incidents when their source recovers.
+        notices, retry = [], set()
+    due = set(source_groups(notices)) | retry
+    failures = []
+    if ch:
+        for name in sorted(due | (opened - current.keys())):
+            errors = current.get(name, [])
+            try:
+                send_incident_source(ch, name, errors, timeout)
+            except Exception as exc:
+                if errors:
+                    retry.add(name)
+                failures.append(f"incident_io: {name} notification failed ({type(exc).__name__})")
+                print(failures[-1])
+            else:
+                retry.discard(name)
+                if errors:
+                    opened.add(name)
+                    summary.announced[name] = clock().isoformat()
+                else:
+                    opened.discard(name)
+    saved = {}
+    if opened:
+        saved["incident_io_open"] = sorted(opened)
+    if retry:
+        saved["incident_io_retry"] = sorted(retry)
+    return saved, failures
 
 
 def heartbeat_channel(settings, previous, channels):
@@ -2983,7 +3341,8 @@ class DeliveryJournal:
             keys = {alert_key(a): stamp for a in batch}
             self.first_accepted.update({alert_key(a): a for a in batch if alert_key(a) not in seen})
             self.receipt["accepted"].setdefault(name, {}).update(keys)
-            seen.update(keys)
+            for key in keys:
+                seen.setdefault(key, stamp)
             self.save_receipt()
 
     def checkpoint(self, queues):
@@ -3005,6 +3364,8 @@ class DeliveryJournal:
                 alert_history.record(path, state, findings, matches, list(self.first_accepted.values()), errors, now)
                 for attempt in self.attempts:
                     alert_history.delivery(path, *attempt)
+                alert_history.prune(path, now, conf["cfg"].get("history_retention_days",
+                                                               alert_history.DEFAULT_RETENTION_DAYS))
             except (OSError, ValueError, TypeError, alert_history.sqlite3.Error) as exc:
                 self.errors.append(f"history: {exc}")
                 print(self.errors[-1])
@@ -3047,22 +3408,38 @@ def cancel_ignored_retries(conf, state, findings):
 
 class RunSummary:
     """One heartbeat and one retry opportunity per channel across all ready groups."""
-    def __init__(self):
+    def __init__(self, previous):
         self.errors = []
         self.failed = False
         self.deferred = set()
         self.examined = set()
-        self.announced = set()
+        self.announced = {}
+        self.since = {}
+        self.previous_starts = previous.get("since", {})
+        self.previous_notices = told_sources(previous)
+
+    def add_errors(self, errors):
+        """Start the grace period on receipt, before processing this or later batches."""
+        for error in errors:
+            self.errors.append(error)
+            name = error.partition(":")[0]
+            if name not in self.since:
+                self.since[name] = (parse_dt(self.previous_starts.get(name)) or clock()).isoformat()
 
 
 def alert_run(conf, channels, limit, timeout, keep_alive=lambda: None, *, on_complete=None):
     """Commit ready observations on the lock-owning thread while other origins finish."""
     state = load_state(conf["state_path"])
-    summary = RunSummary()
+    # Older queued alerts predate the exploitation flag. Use the evidence saved with the queue.
+    for alert in state["pending"].get("incident_io", []):
+        if "exploited" not in alert:
+            rows = state["evidence"].get(alert["id"], [])
+            alert["exploited"] = any(row.get("exploited_sources") for row in rows)
+    summary = RunSummary(state["source_errors"])
     if "inventory_source" in conf:
         select_products(conf, state)
         require_readers(conf["cfg"])
-        summary.errors.extend(conf["inventory"].errors)
+        summary.add_errors(conf["inventory"].errors)
         for error in summary.errors:
             print("INCOMPLETE:", error)
     cutoff, full, rule_time, baseline = plan(conf, state)
@@ -3070,7 +3447,7 @@ def alert_run(conf, channels, limit, timeout, keep_alive=lambda: None, *, on_com
 
     def dispatch(facts, errors, sources, last):
         state["polled"] = sources
-        summary.errors.extend(errors)
+        summary.add_errors(errors)
         keep_alive()
         findings, new = judge(conf, state, facts, rule_time, baseline, track_selection=True)
         cancel_ignored_retries(conf, state, findings)
@@ -3133,14 +3510,15 @@ def dispatch_batch(conf, state, new, findings, channels, limit, timeout, keep_al
 
     journal = DeliveryJournal(conf["state_path"], record, keep_alive)
     delivery = cfg.get("delivery", {})
-    due, failing, since, lasting = due_source_notice(errors, state["source_errors"], delivery.get("error_reminder_hours", 24),
-                                                     delivery.get("error_grace_minutes", 0))
-    unsent = set(lasting) - summary.announced
-    announce = errors if (new or (final and due and unsent)) else []
+    announce = source_notices(summary, delivery, new, final)
+    recipients = channels.keys() - summary.deferred
+    if not new or channels.get("incident_io", {}).get("exploited_only"):
+        # Standalone incident.io events have their own per-source recovery state.
+        recipients.discard("incident_io")
     pending, failures = deliver(channels, new, announce, state["pending"], tiers, limit, timeout,
-                                journal.checkpoint, journal.attempted, summary.deferred)
-    if announce and len(failures) < len(channels) - len(summary.deferred):
-        summary.announced.update(failing)
+                                journal.checkpoint, journal.attempted, summary.deferred, error_channels=recipients)
+    if announce and len(failures) < len(recipients):
+        summary.announced.update({error.partition(":")[0]: now for error in announce})
     summary.deferred.update(name for name, _, _, stamp, _ in journal.attempts if not stamp)
     keep_alive()
 
@@ -3173,16 +3551,21 @@ def dispatch_batch(conf, state, new, findings, channels, limit, timeout, keep_al
             failures.append(f"{to}: {type(e).__name__}")
             print(f"  the daily still-running message to {to} FAILED ({type(e).__name__}). Will retry next run.")
     record["heartbeat"] = tally
+    if final:
+        incident_state, problems = sync_incident_sources(
+            channels.get("incident_io"), state["source_errors"], summary, [] if new else announce, timeout)
+        failures.extend(problems)
+        failing = sorted(summary.since)
+        told = summary.previous_notices | summary.announced
+        record["source_errors"] = ({"names": failing, "since": summary.since,
+                                    "announced": {name: told[name] for name in failing if told.get(name)}}
+                                   if failing else {})
+        record["source_errors"].update(incident_state)
+        record["last_run"] = now
+        record.pop("baseline_silent", None)
     journal.log(conf, state, findings, errors, now)
     summary.failed |= bool(failures or journal.errors)
     record["run_failed"] = bool(not final or errors or summary.failed)
-    if final:
-        notified = now if summary.announced else state["source_errors"].get("notified_at")
-        told = (set(told_sources(state["source_errors"])) | summary.announced) & set(failing)
-        record["source_errors"] = ({"names": failing, "notified_at": notified, "since": since, "announced": sorted(told)}
-                                   if failing else {})
-        record["last_run"] = now
-        record.pop("baseline_silent", None)
     state.update(record, pending=pending)
     problem = save_state(conf["state_path"], {**record, "pending": pending})
     if problem:
@@ -3198,9 +3581,11 @@ def write_log(path, alerts, now, channels):
         return None
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
-        with path.open("a", encoding="utf-8") as fh:
-            for a in alerts:
-                fh.write(json.dumps({**a, "alerted_at": now, "channels": channels}) + "\n")
+        for a in alerts:
+            line = (json.dumps({**a, "alerted_at": now, "channels": channels}) + "\n").encode()
+            rotate_log(path, len(line))
+            with path.open("ab") as fh:
+                fh.write(line)
     except OSError as e:
         return f"Could not write the log {path} ({type(e).__name__}: {e}). The alerts were sent and are remembered."
     return None

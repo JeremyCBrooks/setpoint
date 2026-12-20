@@ -146,6 +146,12 @@ class ConfiguredReaders(unittest.TestCase):
     def test_vendor_critical_disclosures_need_the_right_product_on_publication_day(self):
         conf=sa.load_config(FIXTURES/"stack.json",run=["Windows","IIS","PHP"])
         sample=sa.read_object(FIXTURES/"critical_disclosures.json")
+        # These PHP records carry a Critical label without a numeric score.
+        filtered,missed=bt.disclosure_benchmark(conf,sample)
+        self.assertEqual(missed,9)
+        self.assertIn("- PHP passed 0/9",filtered)
+        # Exercise the vendor reader against the original unfiltered benchmark too.
+        conf["ignores"]=[]
         lines,failed=bt.disclosure_benchmark(conf,sample)
         self.assertEqual(failed,0,lines[:8])
         for group in ("Windows passed 297/297","IIS passed 3/3","PHP passed 9/9"):

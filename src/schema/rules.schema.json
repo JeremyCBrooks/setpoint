@@ -102,6 +102,14 @@
           "type": "string",
           "description": "Slack emoji code, e.g. :warning:"
         },
+        "timeline_dot": {
+          "enum": ["yellow", "red"],
+          "description": "Dot shown when the timeline records this level. Omit for a plain bullet."
+        },
+        "incident_io_priority": {
+          "enum": ["P1", "P2", "P3", "P4"],
+          "description": "Priority sent in incident.io metadata.priority_id for this tier. Omit to leave priority mapping to the alert source."
+        },
         "chat_group_size": {
           "type": "integer",
           "minimum": 1,
@@ -274,6 +282,7 @@
             "exploited",
             "exploited_at",
             "exploited_first_at",
+            "exploited_first_sources",
             "exploited_listed_at",
             "exploited_source_count",
             "exploited_sources",

@@ -86,6 +86,39 @@ class Labels(unittest.TestCase):
         self.assertEqual(self.owners("Example", "Connector for Mimecast"), (set(), set()))
 
 
+class OracleAutonomous(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.conf = shipped()
+
+    def alerts(self, vendor, label, exploited=True):
+        row = finding(pairs=[(vendor, label)], cvss=9.1,
+                      exploited_sources=["cisa-kev"] if exploited else [],
+                      exploited_at=days_ago(1) if exploited else None)
+        return [(a["tier"], a["stack"]) for a in sa.apply_rules({row["id"]: row}, self.conf)]
+
+    def test_managed_database_uses_cloud_policy_across_publisher_names(self):
+        for vendor, label in (("Oracle", "Oracle Autonomous Database Serverless"),
+                              ("Oracle Corporation", "Autonomous Database"),
+                              ("Oracle", "Oracle Autonomous AI Database on Azure"),
+                              ("Oracle", "Oracle Autonomous AI Database in Oracle AI Database@Azure")):
+            with self.subTest(label=label):
+                self.assertEqual(self.alerts(vendor, label, exploited=False), [])
+                self.assertEqual(self.alerts(vendor, label), [("act_now", ["Oracle Autonomous Database on Azure"])])
+
+    def test_azure_family_alone_needs_verification(self):
+        for label in ("Oracle Database@Azure", "Oracle AI Database@Azure"):
+            self.assertEqual(self.alerts("Oracle", label), [("verify", ["Oracle Autonomous Database on Azure"])])
+
+    def test_unrelated_products_do_not_inherit_the_cloud_subscription(self):
+        for label in ("Oracle Database Server", "Oracle Autonomous Health Framework", "MySQL Server",
+                      "Oracle Autonomous Database on AWS", "Oracle Autonomous Database Dedicated",
+                      "Oracle Autonomous Database Serverless Docker Image", "Oracle Base Database Service"):
+            with self.subTest(label=label):
+                self.assertEqual(self.alerts("Oracle", label), [])
+        self.assertEqual(self.alerts("Example", "Oracle Autonomous Database"), [])
+
+
 class Decisions(unittest.TestCase):
     """What the sample rules do with these products."""
     @classmethod
@@ -103,6 +136,15 @@ class Decisions(unittest.TestCase):
                 self.assertEqual(self.alerts(pairs=[(vendor, label)], cvss=9.8), [])
                 self.assertEqual(self.alerts(pairs=[(vendor, label)], cvss=9.8, exploited_sources=["cisa-kev"],
                                              exploited_at=days_ago(1)), [("act_now", [product])])
+
+    def test_teams_sdk_is_an_installed_package_even_when_the_label_names_teams_twice(self):
+        for label in ("Microsoft Teams SDK", "Microsoft Teams SDK on Microsoft.Teams.Apps (NuGet)",
+                      "Microsoft Teams SDK on @microsoft/teams (NPM)"):
+            with self.subTest(label=label):
+                pairs = [("Microsoft", label)]
+                self.assertEqual(self.alerts(pairs=pairs, cvss=9.1), [("patch_soon", ["Microsoft (other products)"])])
+                self.assertEqual(self.alerts(pairs=pairs, exploited_sources=["cisa-kev"], exploited_at=days_ago(1)),
+                                 [("act_now", ["Microsoft (other products)"])])
 
     def test_exploited_third_party_action_asks_for_verification(self):
         pair = [("tj-actions", "changed-files GitHub Action")]

@@ -546,6 +546,132 @@ def shipped(run="*"):
 
 
 class SamplePolicy(unittest.TestCase):
+    def test_server_products_match_upstream_disclosures_and_exploitation(self):
+        cfg = shipped()
+        for vendor, label, name in (("F5", "NGINX Open Source", "nginx"),
+                                    ("Linux", "Kernel", "Linux kernel"),
+                                    ("Linux", "Linux Kernel", "Linux kernel"),
+                                    ("OpenBSD", "OpenSSH", "OpenSSH"),
+                                    ("OpenSSH", "Portable OpenSSH", "OpenSSH")):
+            with self.subTest(label=label):
+                issue = finding(pairs=[(vendor, label)])
+                notices = sa.apply_rules({issue["id"]: issue}, cfg)
+                expected = [] if name == "Linux kernel" else [([name], "patch_soon")]
+                self.assertEqual([(a["stack"], a["tier"]) for a in notices], expected)
+                exploited = finding(pairs=[(vendor, label)], cvss=None,
+                                    exploited_sources=["cisa-kev"], exploited_at=NOW)
+                urgent, = sa.apply_rules({exploited["id"]: exploited}, cfg)
+                self.assertEqual((urgent["stack"], urgent["tier"]), ([name], "act_now"))
+
+    def test_linux_waits_for_exploitation_without_silencing_other_products(self):
+        cfg = shipped(["Linux kernel", "OpenSSH"])
+        state = {"seen": {}, "flaws": {}, "listings": {}}
+        vid = "CVE-2026-1000"
+        kernel = [("Linux", "Kernel")]
+        disclosure = sa.fact("euvd", vid, kernel, cvss=9.8, published=NOW)
+        notice = dict(sa.fact("zero_wire", vid, kernel), advisory_source="zero_wire", advised_at=NOW)
+        _, initial = sa.judge(cfg, state, [disclosure, notice], NOW, False)
+        self.assertEqual(initial, [])
+        shared = finding(pairs=kernel + [("OpenBSD", "OpenSSH")])
+        alert, = sa.apply_rules({shared["id"]: shared}, cfg)
+        self.assertEqual((alert["stack"], alert["tier"]), (["OpenSSH"], "patch_soon"))
+        listed = sa.fact("cisa", vid, [], exploited_sources=["cisa-kev"], exploited_at=NOW)
+        _, later = sa.judge(cfg, state, [listed], NOW, False)
+        self.assertEqual([(a["stack"], a["tier"]) for a in later], [(["Linux kernel"], "act_now")])
+
+    def test_generic_linux_label_needs_kernel_evidence(self):
+        cfg = shipped(["Linux kernel"])
+        for title, description, expected in (
+                ("BPF fix", "In the Linux kernel, the following vulnerability has been resolved", [["Linux kernel"]]),
+                ("Linux kernel memory corruption", "", [["Linux kernel"]]),
+                ("Certificate validation issue in a Linux application", "", [])):
+            with self.subTest(title=title):
+                row = sa.fact("euvd", "CVE-2026-1000", [("Linux", "Linux")], title, description,
+                              exploited_sources=["cisa-kev"], exploited_at=NOW)
+                self.assertEqual([a["stack"] for a in sa.apply_rules(sa.combine([row]), cfg)], expected)
+
+    def test_openssh_excludes_other_ssh_products(self):
+        cfg = shipped(["OpenSSH"])
+        for pair in (("OpenBSD", "OpenSMTPD"), ("Other", "OpenSSH"), ("OpenBSD", "OpenSSH key manager")):
+            with self.subTest(pair=pair):
+                issue = finding(pairs=[pair])
+                self.assertEqual(sa.apply_rules({issue["id"]: issue}, cfg), [])
+
+    def test_confirmation_respects_the_windows_exploitation_rule(self):
+        for policy in ("disabled", "two sources", "default"):
+            with self.subTest(policy=policy):
+                cfg = shipped(["Windows", "FortiGate / FortiOS"])
+                rule = next(r for r in cfg["rules"] if r["name"] == "Windows: exploited in the wild")
+                if policy == "disabled":
+                    cfg["rules"].remove(rule)
+                elif policy == "two sources":
+                    rule["when"]["all"].append(T("exploited_source_count", ">=", 2))
+                state = {"flaws": {}, "seen": {}, "listings": {}}
+                vid = "CVE-2026-1234"
+                first = sa.fact("feed", vid, [("Fortinet", "Multiple Products")],
+                                exploited_sources=["catalog"], exploited_at=days_ago(1))
+                with sa.clock_set(days_ago(1)):
+                    _, review = sa.judge(cfg, state, [first], days_ago(1), False)
+                self.assertEqual([a["tier"] for a in review], ["verify"])
+                state["seen"]["verify|" + vid] = days_ago(1).isoformat()
+                update = sa.fact("feed", vid, [("Microsoft", "Windows 11")],
+                                 exploited_sources=["catalog"], exploited_at=days_ago(1))
+                _, alerts = sa.judge(cfg, state, [update], NOW, False)
+                self.assertEqual([a["tier"] for a in alerts], ["act_now"] if policy == "default" else [])
+
+    def test_later_catalog_is_corroboration_not_a_fresh_exploit(self):
+        cfg = shipped(["Windows", "FortiGate / FortiOS"])
+        state = {"flaws": {}, "seen": {}, "listings": {}}
+        pairs = [("Microsoft", "Windows 11"), ("Fortinet", "FortiOS")]
+        first = sa.fact("list", "CVE-2026-1234", pairs, exploited_sources=["original"],
+                        exploited_at=days_ago(50), listing_complete=True)
+        second = sa.fact("other", first["id"], [], exploited_sources=["additional"],
+                         exploited_at=NOW, listing_complete=True)
+        with sa.clock_set(days_ago(2)):
+            self.assertFalse(sa.judge(cfg, state, [first], days_ago(2), True)[1])
+        findings, alerts = sa.judge(cfg, state, [second], NOW, False)
+        self.assertEqual(findings[first["id"]]["exploited_listed_at"], NOW)
+        self.assertEqual([a["tier"] for a in alerts], [])
+
+    def test_explanation_names_the_first_catalog_and_distinguishes_corroboration(self):
+        cfg = shipped(["Windows"])
+        cfg["cfg"]["delivery"] = {"timeline_labels": {"original":"Original catalog"}}
+        state = {"flaws": {}, "seen": {}, "listings": {}}
+        row = sa.fact("feed", "CVE-2026-1234", [("Microsoft", "Windows 11")],
+                      exploited_sources=["later", "original"], exploited_at=NOW,
+                      exploited_since={"original": days_ago(2), "later": NOW})
+        _, alerts = sa.judge(cfg, state, [row], NOW, False)
+        item, = alerts
+        self.assertIn("Original catalog on 2026-12-11", item["why"][0])
+        self.assertIn("corroborated by later", item["timeline"])
+
+    def test_confirmation_of_an_old_exploited_issue_explains_the_new_product_match(self):
+        cfg = shipped(["FortiGate / FortiOS"])
+        vid = "CVE-2026-1234"
+        state = {"flaws": {}, "seen": {"verify|" + vid: days_ago(30).isoformat()},
+                 "listings": {}, "unresolved": {vid: {"since": days_ago(30).isoformat()}}}
+        row = sa.fact("vendor", vid, [("Fortinet", "FortiOS")], exploited_sources=["catalog"],
+                      exploited_at=days_ago(30))
+        _, alerts = sa.judge(cfg, state, [row], NOW, False)
+        item, = alerts
+        self.assertEqual(item["tier"], "act_now")
+        self.assertIn("Product match confirmed on 2026-12-13", item["why"][0])
+
+    def test_confirmation_during_the_listing_window_explains_escalation(self):
+        cfg = shipped(["FortiGate / FortiOS"])
+        vid = "CVE-2026-1234"
+        state = {"flaws": {}, "seen": {}, "listings": {}}
+        row = sa.fact("list", vid, [("Fortinet", "Multiple Products")],
+                      exploited_sources=["catalog"], exploited_at=days_ago(1))
+        with sa.clock_set(days_ago(1)):
+            _, earlier = sa.judge(cfg, state, [row], days_ago(1), False)
+        self.assertEqual([a["tier"] for a in earlier], ["verify"])
+        state["seen"]["verify|" + vid] = days_ago(1).isoformat()
+        _, alerts = sa.judge(cfg, state, [sa.fact("vendor", vid, [("Fortinet", "FortiOS")])], NOW, False)
+        item, = alerts
+        self.assertEqual(item["tier"], "act_now")
+        self.assertIn("Product match confirmed on 2026-12-13", " ".join(item["why"]))
+
     def test_run_list_decides_which_catalog_products_can_alert(self):
         windows_flaw = finding(pairs=[("Microsoft", "Windows Server 2022")], exploited_sources=["cisa-kev"], exploited_at=days_ago(1))
         php_only = shipped(["PHP"])
@@ -555,9 +681,25 @@ class SamplePolicy(unittest.TestCase):
         self.assertEqual([a["stack"] for a in run(both["rules"], [windows_flaw], products=both["products"])], [["Windows"]])
         self.assertGreater(len(shipped()["products"]), 50, "'*' switches on the whole catalog")
 
+    def test_php_and_openssh_need_exploitation_or_at_least_eight(self):
+        cfg = shipped(["PHP", "OpenSSH"])
+        for pair in (("PHP Group", "PHP"), ("OpenBSD", "OpenSSH")):
+            with self.subTest(product=pair):
+                for score in (None, 7.9):
+                    row = sa.fact("zero_wire", "CVE-2026-1234", [pair], cvss=score, published=NOW)
+                    row.update(advisory_source="zero_wire", advised_at=NOW)
+                    self.assertEqual(sa.apply_rules(sa.combine([row]), cfg), [])
+                remote = finding(pairs=[pair], cvss=7.9)
+                self.assertEqual(sa.apply_rules({remote["id"]:remote}, cfg), [])
+                local = finding(pairs=[pair], cvss=8.0, vector=None)
+                notices = sa.apply_rules({local["id"]:local}, cfg)
+                self.assertEqual([(a["stack"],a["tier"]) for a in notices], [([pair[1]], "patch_soon")])
+                known = finding(pairs=[pair], cvss=None, exploited_sources=["cisa-kev"], exploited_at=NOW)
+                self.assertEqual([a["tier"] for a in sa.apply_rules({known["id"]:known}, cfg)], ["act_now"])
+
     def test_selected_advisory_warns_early_without_claiming_exploitation(self):
-        cfg = shipped(["PHP"])
-        row = sa.fact("zero_wire", "CVE-2026-1234", [("PHP Group", "PHP")])
+        cfg = shipped(["nginx"])
+        row = sa.fact("zero_wire", "CVE-2026-1234", [("F5", "NGINX")])
         row.update(advisory_source="zero_wire", advised_at=days_ago(1))
         self.assertEqual([a["tier"] for a in sa.apply_rules(sa.combine([row]), cfg)], ["patch_soon"])
         row["advised_at"] = days_ago(25)
@@ -1091,8 +1233,9 @@ class CommandLine(unittest.TestCase):
         def partial(*a, **k):
             raise sa.PartialSourceError("page 3 failed", [sa.fact("x", "CVE-2026-1", [("Acme", "Widget")], "t", cvss=9.8)])
         sent, out = [], io.StringIO()
-        send = lambda channels, new, errors, *rest: sent.append(([a["id"] for a in new], errors)) or ({}, [])
-        with mock.patch.dict(sa.SOURCES, {"flaky": partial}, clear=True), mock.patch.object(sa, "deliver", send), \
+        def send(ch, alerts, errors, tiers, limit, timeout):
+            sent.append(([a["id"] for a in alerts], errors))
+        with mock.patch.dict(sa.SOURCES, {"flaky": partial}, clear=True), mock.patch.dict(sa.SENDERS, {"teams": send}), \
                 contextlib.redirect_stdout(out):
             code = sa.main([str(self.dir / "stack.json")])
         self.assertEqual(sent, [(["CVE-2026-1"], ["flaky: page 3 failed"])])
@@ -1384,14 +1527,11 @@ class Runs(RunHarness, unittest.TestCase):
     # --- finding 20: a source that stays down
     def test_a_source_that_stays_down_is_announced_once_then_daily(self):
         self.facts, self.source_error = [], "timed out"
-        self.assertEqual(self.go(), 1)
+        self.assertEqual(self.go(at=NOW), 1)
         self.assertEqual(self.sent, [("teams", [], ["feed: OSError: timed out"])])
-        self.assertEqual(self.go(), 1, "still a failed run")
+        self.assertEqual(self.go(at=NOW + timedelta(minutes=5)), 1, "still a failed run")
         self.assertEqual(len(self.sent), 1, "the same outage is not announced again straight away")
-        state = self.saved()
-        state["source_errors"]["notified_at"] = (NOW - timedelta(hours=25)).isoformat()
-        self.state.write_text(json.dumps(state), encoding="utf-8")
-        self.go()
+        self.go(at=NOW + timedelta(hours=25))
         self.assertEqual(len(self.sent), 2, "a day later it is repeated, so a long outage is not forgotten")
 
     def test_an_outage_that_ends_and_returns_is_announced_again(self):
@@ -1405,6 +1545,45 @@ class Runs(RunHarness, unittest.TestCase):
 
     # --- a waiting period keeps a failure that clears by itself out of the channel
     GRACE = {**CommandLine.TEAMS, "error_grace_minutes": 30}
+
+    def test_standalone_notice_only_reports_sources_that_have_waited(self):
+        self.configure(self.GRACE)
+        first, second = "feed: timeout", "other: timeout"
+        for minutes, errors in ((0, [first]), (30, [first, second]), (60, [second])):
+            with mock.patch.object(sa, "polling_batches", return_value=[([], errors, [], True)]):
+                self.assertEqual(self.go(at=NOW + timedelta(minutes=minutes)), 1)
+        self.assertEqual(self.sent, [("teams", [], [first]), ("teams", [], [second])])
+
+    def test_source_grace_starts_when_the_first_batch_reports_the_error(self):
+        self.configure(self.GRACE)
+        def batches(*args):
+            yield [], ["feed: timeout"], ["feed"], False
+            with sa.clock_set(NOW + timedelta(minutes=40)):
+                yield [], ["slow: timeout"], ["slow"], True
+        with mock.patch.object(sa, "polling_batches", batches):
+            self.assertEqual(self.go(at=NOW), 1)
+        self.assertEqual(self.sent, [("teams", [], ["feed: timeout"])])
+
+    def test_grace_includes_time_spent_processing_the_failing_batch(self):
+        self.configure(self.GRACE)
+        self.source_error = "timeout"
+        now, judge = NOW, sa.judge
+        def slow_judge(*args, **kwargs):
+            nonlocal now
+            now += timedelta(minutes=40)
+            return judge(*args, **kwargs)
+        with mock.patch.object(sa, "judge", slow_judge), mock.patch.object(sa, "clock", lambda: now):
+            self.assertEqual(self.go(at=NOW), 1)
+        self.assertEqual(self.sent, [("teams", [], ["feed: OSError: timeout"])])
+
+    def test_a_second_outage_does_not_postpone_the_first_sources_reminder(self):
+        self.configure(self.GRACE)
+        first, second = "feed: timeout", "other: timeout"
+        for minutes, errors in ((0, [first]), (30, [first]), (60, [first, second]),
+                                (90, [first, second]), (24 * 60 + 30, [first, second])):
+            with mock.patch.object(sa, "polling_batches", return_value=[([], errors, [], True)]):
+                self.go(at=NOW + timedelta(minutes=minutes))
+        self.assertEqual([errors for _, _, errors in self.sent], [[first], [second], [first]])
 
     def test_a_brief_source_failure_is_not_announced_by_itself(self):
         self.configure(self.GRACE)
@@ -1693,16 +1872,19 @@ class Includes(unittest.TestCase):
         flaw = finding(pairs=[("Microsoft", "Windows Server 2022")], exploited_sources=["cisa-kev"], exploited_at=days_ago(1))
         self.assertEqual([a["tier"] for a in sa.apply_rules({flaw["id"]: flaw}, conf)], ["act_now"])
 
-    def test_shipped_alert_for_an_old_flaw_newly_listed_says_how_long_it_has_been_known(self):
-        """A catalog can start listing a flaw years after another did. That still alerts, but the reader must be
-        able to tell it from a brand-new one at a glance."""
+    def test_opt_in_latest_listing_rule_can_still_show_both_dates(self):
         old, fresh = datetime(2022, 3, 25, tzinfo=timezone.utc), days_ago(2)
         facts = [sa.fact("a", "CVE-2012-9", [("PHP Group", "PHP")], "t", exploited_sources=["first-catalog"], exploited_at=old),
                  sa.fact("b", "CVE-2012-9", [("PHP Group", "PHP")], "t", exploited_sources=["later-catalog"], exploited_at=fresh)]
         findings = sa.combine(facts)
         for f in findings.values():
             sa.derive(f)
-        alerts = sa.apply_rules(findings, shipped(["PHP"]))
+        cfg = shipped(["PHP"])
+        self.assertEqual(sa.apply_rules(findings, cfg), [])
+        cfg["rules"] = [{"name":"Latest listing", "tier":"act_now",
+                         "when":T("exploited_listed_at", "within_days", 14),
+                         "why":"First {exploited_first_at}, latest {exploited_listed_at}"}]
+        alerts = sa.apply_rules(findings, cfg)
         self.assertEqual([a["tier"] for a in alerts], ["act_now"])
         why = " ".join(alerts[0]["why"])
         self.assertIn("2022-03-25", why, "when it was first known to be exploited")

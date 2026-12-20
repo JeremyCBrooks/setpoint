@@ -20,6 +20,37 @@ def setUpModule():
 
 
 class Evidence(unittest.TestCase):
+    def test_disputed_csaf_pair_is_scoped_to_one_document_revision_even_after_restart(self):
+        url = "https://example.org/advisory.json"
+        cfg = conf([NEWLY_LISTED])
+        row = dict(sa.fact("vendor", ID, PAIR, link=url, updated=days_ago(3)), document_scoped=True)
+        other = dict(row, pairs=[("Acme", "Other")])
+        proof = sa.fact("list", ID, [], exploited_sources=["list"], exploited_at=NOW)
+        state = {"flaws": {}, "seen": {}, "listings": {}}
+        sa.judge(cfg, state, [row, other], NOW, False)
+        cfg["cfg"] = {"sources": {"vendor": {"type":"csaf", "disputed_products":[
+            {"document":url, "updated":days_ago(3).isoformat(), "products":["Widget"]}]}}}
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "state"
+            sa.write_state_file(path, state)
+            state = sa.load_state(path)
+        findings, alerts = sa.judge(cfg, state, [proof], NOW, False)
+        self.assertEqual(findings[ID]["pairs"], [("Acme", "Other")])
+        self.assertEqual(alerts, [])
+        for replacement in (dict(row, updated=NOW), dict(row, link=url + ".new")):
+            with self.subTest(replacement=replacement["link"]):
+                fresh = {"flaws": {}, "seen": {}, "listings": {}}
+                _, alerts = sa.judge(cfg, fresh, [row, replacement, proof], NOW, False)
+                self.assertEqual([a["stack"] for a in alerts], [["Widget"]])
+
+    def test_invalid_csaf_dispute_cannot_silently_apply_to_all_revisions(self):
+        opts = {"type":"csaf", "url":"https://example.org/index.csv",
+                "disputed_products":[{"document":"https://example.org/a.json","products":["Widget"]}]}
+        with self.assertRaisesRegex(sa.ConfigError, "disputed_products"):
+            sa.check_settings({"sources":{"vendor":opts}})
+        opts["disputed_products"][0]["updated"] = NOW.isoformat()
+        sa.check_settings({"sources":{"vendor":opts}})
+
     def test_unchanged_observations_keep_their_first_date_and_corrections_replace_old_scores(self):
         state = {"flaws": {}, "seen": {}, "listings": {}}
         cfg = conf([CRITICAL_NEW])
@@ -45,6 +76,44 @@ class Evidence(unittest.TestCase):
         advisory.update(advised_at=NOW, advisory_source="bulletin")
         one, = sa.apply_rules(sa.combine([row, advisory]), conf([NEWLY_LISTED]))
         self.assertEqual(one["link"], row["link"])
+
+    def test_publisher_page_follows_the_rated_document_through_escalation(self):
+        cfg = conf([CRITICAL_NEW, NEWLY_LISTED])
+        cfg["cfg"] = {"sources": {"ratings": {
+            "type": "csaf", "index_format": "rss", "url": "https://example.org/rss",
+            "document_pattern": r"/notices/(?P<id>[\w-]+)",
+            "document_template": "https://example.org/files/{id}.json"}}}
+        rating = sa.fact("ratings", ID, [("Acme", "Widget Server")], "Widget vulnerability",
+                         published=NOW, cvss=9.8, link="https://example.org/files/widget-1.json")
+        def notice(path, pairs=PAIR):
+            row = sa.fact("bulletins", ID, pairs, "Widget advisory", link=path)
+            return dict(row, advised_at=NOW, advisory_source="bulletins")
+
+        # The roundup comes first and the detailed page uses a shorter product label.
+        roundup = notice("https://example.org/notices/roundup", [])
+        roundup["title"] = "Monthly announcements"
+        page = notice("https://example.org/security/center/notices/widget-1?lang=en")
+        rows = [rating, roundup, notice("https://other.test/notices/widget-1"),
+                notice("https://example.org/security/center/notices/widget-1/more")]
+        fallback, = sa.apply_rules(sa.combine(rows), cfg)
+        self.assertEqual(fallback["link"], rating["link"])
+        rows.append(page)
+        listing = sa.fact("list", ID, [], exploited_sources=["list"], exploited_at=NOW)
+        for tier, facts in (("patch_soon", rows), ("act_now", rows + [listing])):
+            with self.subTest(tier=tier):
+                item, = sa.apply_rules(sa.combine(facts), cfg)
+                self.assertEqual(item["tier"], tier)
+                self.assertEqual(item["link"], page["link"])
+                self.assertEqual(item["title"], "Widget advisory")
+                with mock.patch.object(sa, "post_json") as post:
+                    sa.send_incident_io({"url": "https://example.org", "token": "test"},
+                                        [item], [], TIERS, 1, 1)
+                event = post.call_args.args[1]
+                self.assertEqual(event["title"], "CVE-2026-1234 | Widget | Widget advisory")
+                self.assertEqual(event["source_url"], page["link"])
+                self.assertIn(page["link"], event["description"])
+                self.assertEqual(event["deduplication_key"], f"setpoint:{tier}|CVE-2026-1234")
+                self.assertEqual(event["metadata"]["tier"], tier)
 
     def test_late_listing_uses_saved_product_and_escalates_after_restart(self):
         cfg = conf([CRITICAL_NEW, NEWLY_LISTED])
@@ -116,11 +185,211 @@ class Evidence(unittest.TestCase):
 
 
 class Delivery(unittest.TestCase):
+    def test_only_relevant_scores_survive_a_shared_component_timeline(self):
+        rows = [sa.fact("vendor", ID, PAIR, cvss=8.1),
+                sa.fact("vendor", ID, [("Acme", "Other")], cvss=9.8),
+                sa.fact("unrelated", ID, [("Other", "Device")], cvss=10),
+                sa.fact("global", ID, [("Upstream","Library")], cvss=9.2,
+                        exploited_sources=["catalog"], exploited_at=NOW)]
+        state = {"flaws": {}, "seen": {}, "listings": {}}
+        _, alerts = sa.judge(conf([NEWLY_LISTED]), state, rows, NOW, False)
+        item, = alerts
+        self.assertIn("vendor (CVSS 8.1)", item["timeline"])
+        self.assertIn("exploitation reported by catalog", item["timeline"])
+        for value in ("9.8", "9.2", "unrelated"):
+            self.assertNotIn(value, item["timeline"])
+
+    def test_timeline_skips_incidental_mentions_and_routine_score_refreshes(self):
+        rows = [sa.fact("vendor", ID, PAIR, cvss=8.1),
+                dict(sa.fact("roundup", ID, []), advised_at=NOW, advisory_source="roundup",
+                     advisory_id_basis="body", link="https://example.org/roundup"),
+                dict(sa.fact("probability", ID, [], updated=NOW, epss=0.35), daily_score=True),
+                sa.fact("list", ID, [], exploited_sources=["catalog"], exploited_at=NOW)]
+        state = {"flaws": {}, "seen": {}, "listings": {}}
+        _, alerts = sa.judge(conf([NEWLY_LISTED]), state, rows, NOW, False)
+        item, = alerts
+        self.assertNotIn("roundup", item["timeline"])
+        self.assertNotIn("probability", item["timeline"])
+        self.assertIn("vendor (CVSS 8.1)", item["timeline"])
+
+    def test_timeline_shows_source_scores_and_decisions_before_long_advisory_links(self):
+        cfg = conf([CRITICAL_NEW, NEWLY_LISTED])
+        cfg["cfg"] = {"delivery": {"timeline_labels": {
+            "vendor_feed": "Vendor bulletin", "list": "Known exploits"}}}
+        state = {"flaws": {}, "seen": {}, "listings": {}}
+        link = "https://example.org/advisory/" + "x" * 400
+        first = sa.fact("vendor_feed", ID, PAIR, published=days_ago(1), cvss=9.5, link=link)
+        with sa.clock_set(days_ago(1)):
+            sa.judge(cfg, state, [first], days_ago(1), False)
+        state["seen"]["patch_soon|" + ID] = days_ago(1).isoformat()
+        listing = sa.fact("catalog", ID, PAIR, exploited_sources=["list"], exploited_at=NOW, link=link)
+        _, batch = sa.judge(cfg, state, [listing], NOW, False)
+        with mock.patch.object(sa, "post_json") as post:
+            sa.send_incident_io({"url":"mock", "token":"test"}, batch, [], TIERS, 1, 1)
+            sa.send_slack({"url":"mock"}, batch, [], TIERS, 1, 1)
+        event, slack = [call.args[1] for call in post.call_args_list]
+        for body in (event["description"], slack["blocks"][2]["text"]["text"]):
+            self.assertIn("• 2026-12-12 12:00  Vendor bulletin (CVSS 9.5)", body)
+            self.assertIn("exploitation reported by Known exploits", body)
+            self.assertLess(body.index("Recorded PATCH SOON"), body.index("→ ACT NOW"))
+            self.assertLess(body.index("→ ACT NOW"), body.index(link))
+
+    def test_slack_keeps_timeline_and_details_with_long_rule_explanations(self):
+        item = dict(alert(1234), why=["Long reason " * 300], timeline="Timeline (UTC)\n• 2026-12-13 12:00  → ACT NOW")
+        with mock.patch.object(sa, "post_json") as post:
+            sa.send_slack({"url":"mock"}, [item], [], TIERS, 1, 1)
+        text = post.call_args.args[1]["blocks"][2]["text"]["text"]
+        self.assertIn("*Timeline (UTC)*\n• 2026-12-13 12:00  → ACT NOW", text)
+        self.assertIn("<https://example.test/1234|Details>", text)
+        self.assertLessEqual(len(text), 2900)
+
+    def test_oversized_slack_timeline_cannot_displace_the_alert_or_its_link(self):
+        item = dict(alert(1234), timeline="Timeline (UTC)\n• " + "&" * 700)
+        with mock.patch.object(sa, "post_json") as post:
+            sa.send_slack({"url":"mock"}, [item], [], TIERS, 1, 1)
+        text = post.call_args.args[1]["blocks"][2]["text"]["text"]
+        self.assertIn("CVE-2026-1234", text)
+        self.assertIn("<https://example.test/1234|Details>", text)
+        self.assertLessEqual(len(text), 2900)
+
+    def test_incident_io_delivery_groups_standalone_errors_by_source(self):
+        channel = {"incident_io": {"url": "mock", "token": "test"}}
+        errors = ["vendor: timeout", "vendor: partial", "catalog: incomplete"]
+        with mock.patch.object(sa, "post_json") as post:
+            self.assertEqual(sa.deliver(channel, [], errors, {}, TIERS, 15, 1), ({}, []))
+        self.assertEqual([c.args[1]["description"] for c in post.call_args_list],
+                         ["vendor: timeout\nvendor: partial", "catalog: incomplete"])
+
+    def test_incident_io_keeps_priority_in_metadata_only_across_escalations(self):
+        tiers = {"review": {"label": "P2 · Review", "rank": 2, "incident_io_priority": "P2"},
+                 "urgent": {"label": "P1 · Act now", "rank": 1, "incident_io_priority": "P1"}}
+        item = dict(alert(1234, "urgent"), timeline="Timeline (UTC)\n🟡 Recorded P2 · Review\n🔴 → P1 · Act now")
+        with mock.patch.object(sa, "post_json") as post:
+            sa.send_incident_io({"url":"mock", "token":"test"}, [item], [], tiers, 1, 1)
+            sa.send_slack({"url":"mock"}, [item], [], tiers, 1, 1)
+        event, slack = [call.args[1] for call in post.call_args_list]
+        self.assertEqual(event["metadata"]["priority_id"], "P1")
+        self.assertNotRegex(event["title"] + event["description"], r"\bP[1-4]\b")
+        self.assertIn("[Act now]", event["description"])
+        self.assertIn("🟡 Recorded Review\n🔴 → Act now", event["description"])
+        text = slack["blocks"][2]["text"]["text"]
+        self.assertIn("*P1 · Act now*", text)
+        self.assertIn("Recorded P2 · Review", text)
+
+    def test_incident_io_reuses_keys_for_retries_and_separates_escalations(self):
+        tiers = {"review": {"label": "Review", "rank": 8, "incident_io_priority": "P2"},
+                 "urgent": {"label": "Urgent", "rank": 3, "incident_io_priority": "P1"}}
+        with mock.patch.object(sa, "post_json") as post:
+            for tier in ("review", "review", "urgent"):
+                sa.send_incident_io({"url": "mock", "token": "test"}, [alert(1234, tier)], [], tiers, 1, 1)
+        early, retry, late = [call.args[1] for call in post.call_args_list]
+        self.assertEqual(early["deduplication_key"], "setpoint:review|CVE-2026-1234")
+        self.assertEqual(retry["deduplication_key"], early["deduplication_key"])
+        self.assertEqual(late["deduplication_key"], "setpoint:urgent|CVE-2026-1234")
+        self.assertEqual(early["metadata"]["priority_id"], "P2")
+        self.assertEqual(late["metadata"]["priority_id"], "P1")
+        self.assertEqual(late["metadata"]["tier"], "urgent")
+
+    def test_escalation_timeline_uses_observations_and_recorded_tiers_across_restarts(self):
+        cfg = conf([CRITICAL_NEW, NEWLY_LISTED])
+        cfg["tiers"] = {**TIERS, "patch_soon": dict(TIERS["patch_soon"], timeline_dot="yellow"),
+                        "act_now": dict(TIERS["act_now"], timeline_dot="red")}
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "state.json"
+            state = sa.load_state(path)
+            vendor = sa.fact("vendor", ID, PAIR, "Widget flaw", published=days_ago(8), cvss=9.5)
+            with sa.clock_set(days_ago(2)):
+                _, initial = sa.judge(cfg, state, [vendor], days_ago(2), False)
+            state["seen"]["patch_soon|" + ID] = days_ago(2).isoformat()
+            with sa.clock_set(days_ago(1)):
+                sa.judge(cfg, state, [vendor, sa.fact("research", ID, [])], days_ago(1), False)
+            sa.write_state_file(path, state)
+            listing = sa.fact("catalog", ID, [], exploited_sources=["confirmed"], exploited_at=days_ago(3))
+            _, urgent = sa.judge(cfg, sa.load_state(path), [listing], NOW, False)
+        self.assertEqual([a["tier"] for a in urgent], ["act_now"])
+        with mock.patch.object(sa, "post_json") as post:
+            for batch in (initial, urgent):
+                sa.send_incident_io({"url":"https://example.org", "token":"test"}, batch, [], TIERS, 1, 1)
+            sa.send_slack({"url":"mock"}, urgent, [], TIERS, 1, 1)
+            sa.send_teams({"url":"mock"}, urgent, [], TIERS, 1, 1)
+        with mock.patch.object(sa.smtplib, "SMTP") as smtp:
+            smtp.return_value.send_message.return_value = {}
+            sa.send_email({"security":"none", "smtp_host":"example.org", "from":"a@example.org",
+                           "to":["b@example.org"]}, urgent, [], TIERS, 1, 1)
+            message = smtp.return_value.send_message.call_args.args[0]
+        early, late, slack, teams = [call.args[1] for call in post.call_args_list]
+        self.assertIn("🟡 2026-12-11 12:00  vendor", early["description"])
+        self.assertNotIn("🔴", early["description"])
+        self.assertNotIn("research", early["description"])
+        self.assertNotIn("catalog", early["description"])
+        for body in (late["description"], message.get_body().get_content(),
+                     message.get_body(preferencelist=("plain",)).get_content(),
+                     slack["blocks"][2]["text"]["text"],
+                     "\n".join(b["text"] for b in teams["attachments"][0]["content"]["body"])):
+            self.assertIn("Timeline (UTC)", body)
+            timeline = body.partition("Timeline (UTC)")[2]
+            self.assertIn("🟡 2026-12-11 12:00  vendor", timeline)
+            self.assertEqual(timeline.count("vendor"), 1)
+            self.assertIn("• 2026-12-12 12:00  research", timeline)
+            self.assertIn("🔴 2026-12-13 12:00  catalog", timeline)
+            self.assertEqual(timeline.count("🟡"), 1)
+            self.assertEqual(timeline.count("🔴"), 1)
+            self.assertLess(timeline.index("PATCH SOON"), timeline.index("research"))
+            self.assertLess(timeline.index("research"), timeline.index("ACT NOW"))
+            self.assertNotIn("2026-12-10", timeline)
+
+    def test_timeline_groups_exploitation_reports_from_the_same_feed_and_minute(self):
+        state = {"flaws": {}, "seen": {}, "listings": {}}
+        reports = [sa.fact("catalog", ID, PAIR, exploited_sources=[name], exploited_at=NOW)
+                   for name in ("registry", "agency", "network", "research")]
+        _, alerts = sa.judge(conf([NEWLY_LISTED]), state, reports, NOW, False)
+        timeline = sa.plain_text(alerts, [], TIERS).partition("Timeline (UTC)")[2]
+        self.assertEqual(timeline.count("catalog"), 1)
+        self.assertIn("exploitation reported by agency, network, registry, research", timeline)
+        self.assertIn("ACT NOW", timeline)
+
+    def test_invalid_timeline_in_saved_delivery_is_reported(self):
+        with self.assertRaisesRegex(ValueError, "timeline"):
+            sa.validate_delivery_state({"pending":{"slack":[dict(alert(1234), timeline={})]}})
+
+    def test_same_minute_escalation_marks_both_levels_in_order(self):
+        cfg = conf([NEWLY_LISTED])
+        cfg["tiers"] = {**TIERS, "watch": dict(TIERS["watch"], timeline_dot="yellow"),
+                        "act_now": dict(TIERS["act_now"], timeline_dot="red")}
+        state = {"flaws": {}, "seen": {"watch|" + ID: NOW.isoformat()}, "listings": {}}
+        listing = sa.fact("catalog", ID, PAIR, exploited_sources=["list"], exploited_at=NOW)
+        _, alerts = sa.judge(cfg, state, [listing], NOW.replace(second=30), False)
+        timeline = alerts[0]["timeline"]
+        self.assertLess(timeline.index("🟡"), timeline.index("Recorded WATCH"))
+        self.assertLess(timeline.index("Recorded WATCH"), timeline.index("🔴"))
+        self.assertLess(timeline.index("🔴"), timeline.index("→ ACT NOW"))
+        self.assertEqual(timeline.count("catalog"), 1)
+
+    def test_long_timeline_keeps_the_beginning_and_level_changes(self):
+        state = {"flaws": {}, "seen": {}, "listings": {}}
+        cfg = conf([NEWLY_LISTED])
+        cfg["tiers"] = {**TIERS, "watch": dict(TIERS["watch"], timeline_dot="yellow")}
+        for day in range(10, 0, -1):
+            with sa.clock_set(days_ago(day)):
+                sa.judge(cfg, state, [sa.fact(f"source-{day}", ID, PAIR)], days_ago(day), False)
+        state["seen"]["watch|" + ID] = days_ago(9).isoformat()
+        reports = [sa.fact(f"bulletin-{n}", ID, PAIR) for n in range(20)]
+        reports.append(sa.fact("catalog", ID, PAIR, exploited_sources=["list"], exploited_at=NOW))
+        _, alerts = sa.judge(cfg, state, reports, NOW, False)
+        timeline = sa.plain_text(alerts, [], TIERS).partition("Timeline (UTC)")[2]
+        self.assertIn("source-10", timeline)
+        self.assertIn("🟡 2026-12-04 12:00  source-9 · Recorded WATCH", timeline)
+        self.assertIn("4 entries omitted", timeline)
+        self.assertIn("ACT NOW", timeline)
+
     def test_grouped_reviews_keep_links_and_retry_each_unconfirmed_issue(self):
         schema=json.loads((SCHEMAS/"rules.schema.json").read_text())
         self.assertTrue(schema["$defs"]["tier"]["properties"]["chat_group_size"]["description"])
         tiers={**TIERS,"patch_soon":{**TIERS["patch_soon"],"chat_group_size":4}}
         reviews=[{**alert(1000+i,"patch_soon"),"date":NOW.isoformat()} for i in range(9)]
+        reviews[0]["timeline"] = "First issue only"
+        for item in reviews[4:8]:
+            item["timeline"] = "Shared history"
         other={**alert(2001,"patch_soon"),"date":NOW.isoformat(),"stack":["Other"]}
         for name in ("slack","teams"):
             channel={name:{"url":"mock"}}
@@ -142,9 +411,47 @@ class Delivery(unittest.TestCase):
             self.assertEqual(len(sent),3)
             self.assertEqual(len(set(accepted)),11)
             self.assertIn("Widget flaw",sent[0])
+            self.assertNotIn("First issue only",sent[0])
+            self.assertIn("Shared history",sent[1])
             self.assertIn("Other",sent[-1])
             for a in reviews:
                 self.assertEqual(sum(a["link"] in msg and a["id"] in msg for msg in sent),1)
+
+    def test_teams_can_send_one_card_when_duplicating_its_text_would_exceed_the_limit(self):
+        item = dict(alert(1234), why=["detail " * 2200], timeline="Timeline (UTC)\n🔴 → ACT NOW")
+        with mock.patch.object(sa, "post_json") as post:
+            sa.send_teams({"url":"mock"}, [item], [], TIERS, 15, 1)
+        payload = post.call_args.args[1]
+        self.assertLessEqual(len(json.dumps(payload).encode()), 28 * 1024)
+        body = "\n".join(b["text"] for b in payload["attachments"][0]["content"]["body"])
+        self.assertIn(item["why"][0], body)
+        self.assertIn(item["timeline"].splitlines()[-1], body)
+        self.assertIn(item["link"], body)
+
+    def test_teams_splits_large_timelines_and_retries_only_unsent_alerts(self):
+        channel = {"teams": {"url": "mock"}}
+        timeline = "Timeline (UTC)\n" + "\n".join(
+            f"• 2026-12-12 12:0{i}  Vendor advisory (CVSS 9.8) · CVE records (CVSS 9.8)" for i in range(8))
+        batch = [dict(alert(n), timeline=timeline) for n in range(1000, 1015)]
+        attempts, accepted = [], []
+
+        def post(url, payload, timeout):
+            attempts.append(len(json.dumps(payload).encode("utf-8")))
+            if len(attempts) == 2:
+                raise OSError("offline")
+            accepted.append(payload["text"])
+
+        with mock.patch.object(sa, "post_json", post):
+            pending, errors = sa.deliver(channel, batch, ["feed: timeout"], {}, TIERS, 15, 1)
+            self.assertLessEqual(max(attempts), 28 * 1024)
+            self.assertEqual(len(errors), 1)
+            self.assertEqual(sa.deliver(channel, [], [], pending, TIERS, 15, 1), ({}, []))
+        self.assertLessEqual(max(attempts), 28 * 1024)
+        text = "\n".join(accepted)
+        self.assertEqual(text.count("feed: timeout"), 1)
+        self.assertEqual(text.count("Timeline (UTC)"), 15)
+        for item in batch:
+            self.assertEqual(text.count(item["id"]), 1)
 
     def test_all_ids_reach_chat_and_only_unconfirmed_batches_retry(self):
         alerts = [alert(n) for n in range(53)]

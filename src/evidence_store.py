@@ -127,6 +127,16 @@ def record_key(row):
 def remember_evidence(state, facts, now, source_options, explicit=False):
     """Keep the latest snapshot per source and catalog. Reassess only IDs touched in this run."""
     history = state.setdefault("evidence", {})
+    # Untouched issues may never be refreshed again. Only retire evidence with an
+    # explicit expiry, since an old product match can still support a new listing.
+    if state.get("_expiry_check", state.get("last_run") or "")[:10] != now.date().isoformat():
+        state["_expiry_check"] = now.isoformat()
+        for vid, saved in list(history.items()):
+            kept = [row for row in saved if not expired_score(row, now, source_options)]
+            if not kept:
+                del history[vid]
+            elif len(kept) != len(saved):
+                history[vid] = kept
     first = state.setdefault("first_observed", {})
     incoming = {}
     for row in facts:
@@ -199,13 +209,23 @@ def remember_evidence(state, facts, now, source_options, explicit=False):
                 saved["exploited_since"] = {k: d.isoformat() for k, d in _since(row).items() if d}
                 if index < incoming_counts.get(group_key, 0):
                     state["_inputs"].append(saved)
-                if row.get("retract_document"):
+                if row.get("retract_document") or expired_score(row, now, source_options):
                     continue
                 history[vid].append(saved)
                 if usable_evidence(row, now, source_options, explicit):
                     yield row
         if not history[vid]:
             del history[vid]
+
+
+def expired_score(row, now, source_options):
+    if not row.get("daily_score"):
+        return False
+    days = (source_options or {}).get(row["sources"][0], {}).get("max_age_days")
+    updated = row["updated"]
+    if isinstance(updated, str):
+        updated = parse_dt(updated)
+    return days is not None and (now - updated).total_seconds() > 86400 * days
 
 
 def usable_evidence(row, now, source_options, explicit):
@@ -216,10 +236,14 @@ def usable_evidence(row, now, source_options, explicit):
         return False
     if row.get("registry_source") and not options.get("_registered"):
         return False
+    # CSAF emits one product per record. Keep the raw claim for audit and
+    # reconsider it if the reviewed exception is removed or the document changes.
+    if row.get("document_scoped") and len(row["pairs"]) == 1:
+        for dispute in options.get("disputed_products", ()):
+            if (row["link"] == dispute["document"] and row["updated"] == parse_dt(dispute["updated"])
+                    and row["pairs"][0][1] in dispute["products"]):
+                return False
     if row.get("ssvc_provider") and (row["ssvc_provider"] != options.get("ssvc_provider")
             or row["advisory_source"] != options.get("exploitation_source")):
         return False
-    if row.get("daily_score") and options.get("max_age_days") is not None:
-        if (now-row["updated"]).total_seconds() > 86400*options["max_age_days"]:
-            return False
-    return options.get("enabled", True) and not row.get("retract_document")
+    return options.get("enabled", True) and not row.get("retract_document") and not expired_score(row, now, source_options)

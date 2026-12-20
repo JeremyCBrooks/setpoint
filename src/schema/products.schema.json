@@ -208,6 +208,7 @@
             "exploited",
             "exploited_at",
             "exploited_first_at",
+            "exploited_first_sources",
             "exploited_listed_at",
             "exploited_source_count",
             "exploited_sources",

@@ -232,6 +232,9 @@ def report(conf,data,problems,kev,start,end,index=None):
     history_path=conf["base"]/history if history else None
     lines+=["","## Recorded reliability",""]
     if history_path and history_path.is_file():
+        cutoff = alert_history.retained_from(history_path)
+        if cutoff and start < sa.parse_dt(cutoff):
+            lines.append(f"Partial history. Polls before {cutoff} UTC are unavailable.")
         polls=alert_history.source_counts(history_path,start,end)
         lines+=["| Source | Polls | Incomplete |","|---|---:|---:|"]
         lines.extend(f"| {key} | {total} | {failures} |" for key,(total,failures) in sorted(polls.items()))

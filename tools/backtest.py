@@ -470,6 +470,10 @@ def with_advisories(findings, sent, extra, conf, start, end):
 
 def replay_observed(path, conf):
     """Replay only revisions actually captured locally, in observation order, without outbound calls."""
+    cutoff = alert_history.retained_from(path)
+    if cutoff:
+        print(f"Incomplete replay. History before {cutoff} UTC expired. Earlier evidence and "
+              "alert decisions may be missing, so matches and first alert times may differ.")
     state = {"seen": {}, "flaws": {}, "listings": {}}
     sent = {}
     warned = False
@@ -810,7 +814,7 @@ def run_benchmark(path, definition, excluded):
     if excluded and not cohort:
         raise sa.ConfigError("--exclude-source requires a cohort definition")
     base = path.resolve().parent
-    conf = sa.load_config(base / definition["stack_path"], run=definition.get("run"))
+    conf = sa.load_config(project_layout.preferred_settings(base / definition["stack_path"]), run=definition.get("run"))
     sample = offline_sample(base / definition["sample_path"])
     if cohort:
         return report_cohort(conf, sample, definition["title"], excluded)
@@ -836,7 +840,7 @@ def run_report(bt_path, flags, excluded):
     if excluded:
         raise sa.ConfigError("--exclude-source requires a cohort definition")
     base = bt_path.resolve().parent
-    conf = sa.load_config(base / bt.get("stack_path", "stack.json"), run=bt.get("run"))
+    conf = sa.load_config(project_layout.preferred_settings(base / bt.get("stack_path", "stack.json")), run=bt.get("run"))
     if "--observed" in flags:
         try:
             sent = replay_observed(conf["base"] / conf["cfg"]["history_path"], conf)

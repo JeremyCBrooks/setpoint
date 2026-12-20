@@ -8,6 +8,9 @@ __pycache__/
 .setpoint-state.json*
 .setpoint-history.sqlite3*
 alerts.jsonl
+alerts.jsonl.[1-4]
+*.log
+*.log.[1-4]
 .setpoint-http-cache/
 
 # Back test source cache (about 40 MB, rebuilt with --refresh)
@@ -16,6 +19,12 @@ alerts.jsonl
 # Local secrets and machine-specific settings
 .env
 .env.*
+/config/*.local.json
+/reports/
+*.pem
+*.key
+credentials.json
+.codex-attachments/
 .claude/settings.local.json
 
 # Editors and operating system

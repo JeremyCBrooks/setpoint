@@ -1,22 +1,31 @@
 """Local audit trail. The JSON delivery queue remains authoritative across restarts."""
+import hashlib
 import json
 import sqlite3
 import itertools
 import zlib
 from contextlib import closing
+from datetime import datetime, timedelta, timezone
 
-SCHEMA = """
+DEFAULT_RETENTION_DAYS = 90
+
+# AUTOINCREMENT prevents reuse of pruned IDs below the legacy replay boundary.
+OBSERVATIONS = """
+CREATE TABLE IF NOT EXISTS observations (
+    revision INTEGER PRIMARY KEY AUTOINCREMENT,
+    id TEXT NOT NULL, source TEXT NOT NULL, observed_at TEXT NOT NULL, body TEXT NOT NULL,
+    fingerprint BLOB NOT NULL UNIQUE);
+"""
+
+SCHEMA = OBSERVATIONS + """
 CREATE TABLE IF NOT EXISTS vulnerabilities (
     id TEXT PRIMARY KEY, first_seen TEXT NOT NULL, last_seen TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS identifiers (
     alias TEXT PRIMARY KEY, id TEXT);
 CREATE TABLE IF NOT EXISTS decision_cycles (
     cycle INTEGER PRIMARY KEY, context TEXT NOT NULL, revisions BLOB NOT NULL);
-CREATE TABLE IF NOT EXISTS observations (
-    revision INTEGER PRIMARY KEY,
-    id TEXT NOT NULL, source TEXT NOT NULL, observed_at TEXT NOT NULL, body TEXT NOT NULL,
-    UNIQUE (id, source, observed_at, body));
-CREATE INDEX IF NOT EXISTS observed_time ON observations(observed_at);
+CREATE TABLE IF NOT EXISTS retention (
+    singleton INTEGER PRIMARY KEY CHECK(singleton=1), checked TEXT, truncated_before TEXT);
 CREATE TABLE IF NOT EXISTS product_matches (
     id TEXT, product TEXT, status TEXT, vendor TEXT, label TEXT, observed_at TEXT,
     UNIQUE(id, product, status, vendor, label, observed_at));
@@ -35,34 +44,59 @@ def original_observation(saved):
     return row["id"], row["sources"][0], row["observed_at"], json.dumps(row, sort_keys=True)
 
 
+def fingerprint(body):
+    # The canonical body includes the reported ID, reader and observation timestamp.
+    return hashlib.sha256(body.encode()).digest()
+
+
+def unpack(packed):
+    try:
+        return json.loads(zlib.decompress(packed))
+    except zlib.error as exc:
+        raise ValueError("Unreadable recorded cycle") from exc
+
+
+def prepare(db):
+    """Upgrade the old full-body index atomically, preserving legacy row order and cycle links."""
+    db.executescript(SCHEMA)
+    db.execute("BEGIN IMMEDIATE")
+    columns = {col[1]: col for col in db.execute("PRAGMA table_info(observations)")}
+    if "fingerprint" not in columns:
+        # The oldest schema assigned revision numbers on reuse, independently of rowid.
+        if "revision" in columns and not columns["revision"][5]:
+            moved = dict(db.execute("SELECT revision,rowid FROM observations WHERE revision != rowid"))
+            if moved:
+                for cycle, packed in db.execute("SELECT cycle,revisions FROM decision_cycles"):
+                    refs = [moved.get(key, key) for key in unpack(packed)]
+                    db.execute("UPDATE decision_cycles SET revisions=? WHERE cycle=?",
+                               (zlib.compress(json.dumps(refs).encode()), cycle))
+        db.create_function("fingerprint", 1, fingerprint)
+        db.execute("ALTER TABLE observations RENAME TO old_observations")
+        db.execute(OBSERVATIONS)
+        db.execute("""INSERT INTO observations SELECT rowid,id,source,observed_at,body,fingerprint(body)
+                      FROM old_observations""")
+        db.execute("DROP TABLE old_observations")
+    db.execute("CREATE INDEX IF NOT EXISTS observed_time ON observations(observed_at)")
+
+
 def record_cycle(db, state, now):
     """Link each run, even an empty one, to the exact input revisions it evaluated."""
     context = state.get("_decision", {"at": now})
-    # Older databases have an implicit rowid. Give future references stable keys
-    # without rewriting the existing observations or changing their timestamps.
-    if not any(col[1] == "revision" for col in db.execute("PRAGMA table_info(observations)")):
-        db.execute("ALTER TABLE observations ADD COLUMN revision INTEGER")
-        db.execute("CREATE UNIQUE INDEX revision_number ON observations(revision)")
     if not db.execute("SELECT 1 FROM decision_cycles LIMIT 1").fetchone():
         context = {**context, "legacy_through": db.execute(
             "SELECT max(rowid) FROM observations").fetchone()[0] or 0}
-    top = db.execute("SELECT coalesce(max(revision),0) FROM observations").fetchone()[0]
     refs = []
     for saved in state.get("_inputs", ()):
         entry = original_observation(saved)
-        found = db.execute("""SELECT revision FROM observations
-                           WHERE id=? AND source=? AND observed_at=? AND body=?""", entry).fetchone()
-        if found and found[0] is not None:
-            refs.append(found[0])
-            continue
-        top += 1
+        digest = fingerprint(entry[-1])
+        found = db.execute("SELECT revision FROM observations WHERE fingerprint=? AND body=?",
+                           (digest, entry[-1])).fetchone()
         if found:
-            db.execute("""UPDATE observations SET revision=?
-                       WHERE id=? AND source=? AND observed_at=? AND body=?""", (top, *entry))
+            refs.append(found[0])
         else:
-            db.execute("""INSERT INTO observations(revision,id,source,observed_at,body)
-                       VALUES (?,?,?,?,?)""", (top, *entry))
-        refs.append(top)
+            inserted = db.execute("""INSERT INTO observations(id,source,observed_at,body,fingerprint)
+                                     VALUES (?,?,?,?,?)""", (*entry, digest))
+            refs.append(inserted.lastrowid)
     db.execute("INSERT INTO decision_cycles(context,revisions) VALUES (?,?)",
                (json.dumps(context), zlib.compress(json.dumps(refs).encode())))
 
@@ -70,7 +104,7 @@ def record_cycle(db, state, now):
 def record(path, state, findings, matches, alerts, errors, now):
     failed = {e.partition(":")[0] for e in errors}
     with closing(sqlite3.connect(path)) as db, db:
-        db.executescript(SCHEMA)
+        prepare(db)
         record_cycle(db, state, now)
         db.executemany("INSERT OR REPLACE INTO identifiers VALUES (?,?)", state["aliases"].items())
         for source in state.get("polled", []):
@@ -109,6 +143,47 @@ def read(path):
     return sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True)
 
 
+def retained_from(path):
+    with closing(read(path)) as db:
+        if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='retention'").fetchone():
+            row = db.execute("SELECT truncated_before FROM retention").fetchone()
+            return row and row[0]
+
+
+def prune(path, now, days):
+    """Expire whole UTC days. Keep any revision still needed by a retained poll."""
+    today = datetime.fromisoformat(now).astimezone(timezone.utc).date()
+    cutoff = (today - timedelta(days=days)).isoformat()
+    with closing(sqlite3.connect(path)) as db, db:
+        checked, previous = db.execute("SELECT checked,truncated_before FROM retention").fetchone() or (None, None)
+        if checked == cutoff:
+            return
+        db.execute("BEGIN IMMEDIATE")
+        expired = set()
+        old = "julianday(json_extract(context,'$.at')) < julianday(?)"
+        first = db.execute("SELECT context FROM decision_cycles ORDER BY cycle LIMIT 1").fetchone()
+        legacy = json.loads(first[0]).get("legacy_through", 0) if first else 0
+        if legacy:
+            expired.update(key for key, in db.execute("""SELECT revision FROM observations
+                WHERE revision<=? AND julianday(observed_at)<julianday(?)""", (legacy, cutoff)))
+        for packed, in db.execute("SELECT revisions FROM decision_cycles WHERE " + old, (cutoff,)):
+            expired.update(unpack(packed))
+        removed = db.execute("DELETE FROM decision_cycles WHERE " + old, (cutoff,)).rowcount
+        # Older databases can have poll records without corresponding decisions.
+        polls = db.execute("DELETE FROM source_runs WHERE julianday(started_at)<julianday(?)", (cutoff,)).rowcount
+        if removed or expired or polls:
+            previous = max(previous or "", cutoff)
+        if expired:
+            for packed, in db.execute("SELECT revisions FROM decision_cycles"):
+                expired.difference_update(unpack(packed))
+                if not expired:
+                    break
+            db.executemany("DELETE FROM observations WHERE revision=?", ((key,) for key in expired))
+        db.execute("DELETE FROM product_matches WHERE julianday(observed_at)<julianday(?)", (cutoff,))
+        db.execute("DELETE FROM vulnerabilities WHERE julianday(last_seen)<julianday(?)", (cutoff,))
+        db.execute("INSERT OR REPLACE INTO retention VALUES (1,?,?)", (cutoff, previous))
+
+
 def observations(path):
     with closing(read(path)) as db:
         for body, in db.execute("SELECT body FROM observations ORDER BY observed_at, rowid"):
@@ -122,17 +197,16 @@ def cycles(path):
         first = db.execute("SELECT context FROM decision_cycles ORDER BY cycle LIMIT 1").fetchone() if exists else None
         if not first or json.loads(first[0]).get("legacy_through"):
             bound = json.loads(first[0])["legacy_through"] if first else 2**63-1
-            historic = db.execute("SELECT body FROM observations WHERE rowid<=? ORDER BY observed_at,rowid", (bound,))
+            cutoff = retained_from(path) or "0001-01-01"
+            historic = db.execute("""SELECT body FROM observations WHERE rowid<=?
+                AND julianday(observed_at)>=julianday(?) ORDER BY observed_at,rowid""", (bound, cutoff))
             rows = (json.loads(body) for body, in historic)
             for stamp, batch in itertools.groupby(rows, key=lambda r: r["observed_at"]):
                 yield {"at": stamp, "legacy": True}, list(batch)
         if not first:
             return
         for context, packed in db.execute("SELECT context,revisions FROM decision_cycles ORDER BY cycle"):
-            try:
-                refs = json.loads(zlib.decompress(packed))
-            except zlib.error as exc:
-                raise ValueError("Unreadable recorded cycle") from exc
+            refs = unpack(packed)
             rows = []
             for offset in range(0, len(refs), 500):
                 keys = refs[offset:offset+500]

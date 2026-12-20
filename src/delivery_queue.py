@@ -49,6 +49,8 @@ def queue_for(channels, new, pending, tiers):
         waiting = [p for p in waiting if not any(a["id"] == p["id"] and
                    tiers[a["tier"]]["rank"] < tiers[p["tier"]]["rank"] for a in upgrades)]
         batch = by_urgency(waiting + upgrades, tiers) + unknown
+        if channels.get(name, {}).get("exploited_only"):
+            batch = [a for a in batch if a.get("exploited") is True]
         if batch:
             queues[name] = batch
     return queues
@@ -126,3 +128,5 @@ def validate_delivery_state(state):
                     raise ValueError(f"invalid {where}.{key}")
             if alert.get("date") is not None and not isinstance(alert["date"], str):
                 raise ValueError(f"invalid {where}.date")
+            if "timeline" in alert and not isinstance(alert["timeline"], str):
+                raise ValueError(f"invalid {where}.timeline")

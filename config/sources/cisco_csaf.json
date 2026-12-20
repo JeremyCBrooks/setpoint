@@ -8,6 +8,18 @@
     "Cisco IOS / IOS XE"
   ],
   "type": "csaf",
+  "disputed_products": [
+    {
+      "document": "https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/cisco-sa-oct2026-node-js-Jj3SQ19u/csaf/cisco-sa-oct2026-node-js-Jj3SQ19u.json",
+      "updated": "2026-12-09T18:24:24Z",
+      "reason": "Cisco advisory 1.17 marks ASA and FTD not impacted. FXOS is absent from the affected list and the advisory excludes unlisted products.",
+      "products": [
+        "Cisco Secure Firewall Adaptive Security Appliance (ASA) Software",
+        "Cisco Secure Firewall Threat Defense (FTD) Software",
+        "Cisco Firepower Extensible Operating System (FXOS)"
+      ]
+    }
+  ],
   "url": "https://sec.cloudapps.cisco.com/security/center/psirtrss20/CiscoSecurityAdvisory.xml",
   "index_format": "rss",
   "document_pattern": "/CiscoSecurityAdvisory/(?P<id>cisco-sa-[A-Za-z0-9_-]+)",

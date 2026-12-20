@@ -11,7 +11,7 @@
  {"name": "Exchange Server", "includes": ["Windows", "IIS"], "tags": ["server", "on-prem", "internet-facing"], "match": {"all": [{"field": "vendor", "op": "matches", "value": "^microsoft"}, {"field": "product", "op": "matches", "value": "exchange"}, {"not": {"field": "product", "op": "matches", "value": "\\bexchange online\\b"}}]}},
  {"name": "SharePoint", "includes": ["Windows", "IIS"], "tags": ["server", "on-prem", "internet-facing"], "match": {"all": [{"field": "vendor", "op": "matches", "value": "^microsoft"}, {"field": "product", "op": "matches", "value": "sharepoint"}, {"not": {"field": "product", "op": "matches", "value": "\\bsharepoint online\\b"}}]}},
  {"name": "Microsoft Office", "tags": ["endpoint"], "match": {"all": [{"field": "vendor", "op": "matches", "value": "^microsoft"}, {"field": "product", "op": "matches", "value": ["\\boffice\\b", "\\bword\\b", "\\bexcel\\b", "\\boutlook\\b", "365 apps"]}]}},
- {"name": "Microsoft 365", "tags": ["cloud-service"], "note": "The hosted suite: Teams, OneDrive, Exchange Online, SharePoint Online, Purview and Microsoft 365 Copilot. Microsoft patches the service. The desktop apps belong to Microsoft Office.", "match": {"all": [{"field": "vendor", "op": "matches", "value": "^microsoft"}, {"field": "product", "op": "matches", "value": ["\\b(?:microsoft|m) ?365\\b(?! apps)", "\\bteams\\b", "\\bonedrive\\b", "\\b(?:exchange|sharepoint) online\\b", "\\bpurview\\b"]}, {"not": {"field": "product", "op": "matches", "value": ["\\boffice\\b", "\\bword\\b", "\\bexcel\\b", "\\boutlook\\b", "365 apps"]}}]}},
+ {"name": "Microsoft 365", "tags": ["cloud-service"], "note": "The hosted suite: Teams, OneDrive, Exchange Online, SharePoint Online, Purview and Microsoft 365 Copilot. Microsoft patches the service. The desktop apps belong to Microsoft Office. Teams SDK packages belong to Microsoft (other products).", "match": {"all": [{"field": "vendor", "op": "matches", "value": "^microsoft"}, {"field": "product", "op": "matches", "value": ["\\b(?:microsoft|m) ?365\\b(?! apps)", "^(?!.*\\bteams\\s+sdk\\b).*\\bteams\\b", "\\bonedrive\\b", "\\b(?:exchange|sharepoint) online\\b", "\\bpurview\\b"]}, {"not": {"field": "product", "op": "matches", "value": ["\\boffice\\b", "\\bword\\b", "\\bexcel\\b", "\\boutlook\\b", "365 apps"]}}]}},
  {"name": "SQL Server", "tags": ["server", "on-prem"], "match": {"all": [{"field": "vendor", "op": "matches", "value": "^microsoft"}, {"field": "product", "op": "matches", "value": "sql server"}]}},
  {"name": "Microsoft Edge", "tags": ["browser", "endpoint", "auto-updates"], "match": {"all": [{"field": "vendor", "op": "matches", "value": "^microsoft"}, {"field": "product", "op": "matches", "value": "\\bedge\\b"}]}, "note": "Updates itself. The shipped disclosure rules skip anything tagged auto-updates; exploited alerts still fire. Remove the tag if you manage updates yourself."},
  {"name": "WordPress core", "includes": ["PHP"], "tags": ["internet-facing"], "match": {"all": [{"field": "vendor", "op": "matches", "value": ["^wordpress( foundation)?$", "^wordpress\\.org$"]}, {"field": "product", "op": "matches", "value": "^(?:wordpress(?: core)?|core)(?: v?\\d+(?:\\.\\d+)*)?$"}]}},
@@ -35,6 +35,20 @@
     {"name": "Joomlack Page Builder CK", "tags": ["extension"], "match": {"all": [{"field": "vendor", "op": "matches", "value": "^joomlack"}, {"field": "product", "op": "matches", "value": "page builder"}]}},
     {"name": "Joomla Content Editor", "tags": ["extension"], "match": {"all": [{"field": "vendor", "op": "matches", "value": "^(?:widget factory|joomlacontenteditor)"}, {"field": "product", "op": "matches", "value": "joomla content editor"}]}},
     {"name": "iCagenda", "tags": ["extension"], "match": {"all": [{"field": "vendor", "op": "matches", "value": "^icagenda"}, {"field": "product", "op": "matches", "value": "icagenda"}]}},
+    {
+      "name": "Oracle Autonomous Database on Azure",
+      "tags": ["database", "cloud-service"],
+      "euvd_vendor": "Oracle",
+      "note": "Oracle manages patching. Autonomous Database and Autonomous AI Database advisories can apply across clouds. The wider Database@Azure family also includes other services.",
+      "match": {"all": [
+        {"field": "vendor", "op": "matches", "value": "^oracle\\b"},
+        {"field": "product", "op": "matches", "value": "^(?:oracle )?autonomous (?:ai )?database(?: serverless)?(?:@azure| on (?:microsoft )?azure| in oracle (?:ai )?database@azure)?$"}
+      ]},
+      "possible": {"all": [
+        {"field": "vendor", "op": "matches", "value": "^oracle\\b"},
+        {"field": "product", "op": "matches", "value": "^(?:oracle )?(?:ai )?database@azure$"}
+      ]}
+    },
     {"name": "Oracle PeopleSoft", "tags": ["server"], "match": {"all": [{"field": "vendor", "op": "matches", "value": "^oracle"}, {"field": "product", "op": "matches", "value": "peoplesoft"}]}},
     {"name": "PTC Windchill / FlexPLM", "tags": ["server"], "match": {"all": [{"field": "vendor", "op": "matches", "value": "^ptc"}, {"field": "product", "op": "matches", "value": "windchill|flexplm"}]}},
     {"name": "Puppet Enterprise", "tags": ["server"], "match": {"all": [{"field": "vendor", "op": "matches", "value": "^perforce"}, {"field": "product", "op": "matches", "value": "puppet enterprise"}]}},
@@ -95,7 +109,20 @@
  {"name": "D-Link", "tags": ["edge-device", "internet-facing"], "match": {"field": "vendor", "op": "matches", "value": "^d-?link"}},
  {"name": "TP-Link", "tags": ["edge-device", "internet-facing"], "match": {"field": "vendor", "op": "matches", "value": "^tp-?link"}},
  {"name": "VMware vSphere", "tags": ["server", "on-prem"], "match": {"all": [{"field": "vendor", "op": "matches", "value": ["^vmware", "^broadcom"]}, {"field": "product", "op": "matches", "value": ["esxi", "vcenter", "vsphere", "cloud foundation"]}]}},
- {"name": "Linux kernel", "tags": ["os"], "match": {"all": [{"field": "vendor", "op": "matches", "value": "^linux"}, {"field": "product", "op": "matches", "value": "kernel"}]}},
+ {"name": "Linux kernel", "tags": ["os"], "match": {"all": [
+   {"field": "vendor", "op": "matches", "value": "^linux"},
+   {"any": [
+     {"field": "product", "op": "matches", "value": "kernel"},
+     {"all": [
+       {"field": "product", "op": "==", "value": "Linux"},
+       {"any": [
+         {"field": "title", "op": "matches", "value": "\\bLinux kernel\\b"},
+         {"field": "description", "op": "matches", "value": "\\bLinux kernel\\b"}
+       ]}
+     ]}
+   ]}
+ ]}},
+ {"name": "OpenSSH", "tags": ["server", "internet-facing"], "match": {"all": [{"field": "vendor", "op": "matches", "value": "^(?:the )?(?:openbsd|openssh)(?: project)?$"}, {"field": "product", "op": "matches", "value": "^(?:portable )?openssh(?:[ -](?:portable|server|client|sshd))?(?: v?\\d+(?:\\.\\d+)*(?:p\\d+)?)?$"}]}},
  {"name": "Veeam Backup", "tags": ["server", "on-prem"], "match": {"field": "vendor", "op": "matches", "value": "^veeam"}},
  {"name": "Commvault", "tags": ["server", "on-prem"], "match": {"field": "vendor", "op": "matches", "value": "^commvault"}},
  {"name": "Atlassian Confluence / Jira", "tags": ["server", "internet-facing"], "match": {"all": [{"field": "vendor", "op": "matches", "value": "^atlassian"}, {"field": "product", "op": "matches", "value": ["confluence", "jira", "bitbucket", "crowd"]}]}},
@@ -133,7 +160,7 @@
  {"name": "7-Zip / WinRAR", "tags": ["endpoint"], "match": {"field": "vendor", "op": "matches", "value": ["^7-?zip", "^rarlab", "^win\\.?rar"]}},
  {"name": "Samsung (all products)", "tags": ["endpoint"], "match": {"field": "vendor", "op": "matches", "value": "^samsung"}},
  {"name": "Cisco (other products)", "tags": ["server"], "match": {"all": [{"field": "vendor", "op": "matches", "value": "^cisco"}, {"not": {"field": "product", "op": "matches", "value": ["anyconnect", "secure client", "adaptive security appliance", "\\basa\\b", "firepower", "threat defense", "\\bftd\\b", "\\bios( xe| xr)?\\b"]}}]}},
- {"name": "Microsoft (other products)", "tags": [], "match": {"all": [{"field": "vendor", "op": "matches", "value": "^microsoft"}, {"not": {"field": "product", "op": "matches", "value": ["\\bwindows\\b", "internet information services", "\\biis\\b", "\\.net\\b", "asp\\.net", "\\bazure\\b", "^azl\\d", "\\bentra\\b", "azure active directory", "exchange", "sharepoint", "\\boffice\\b", "\\bword\\b", "\\bexcel\\b", "\\boutlook\\b", "365 apps", "sql server", "\\bedge\\b", "\\b(?:microsoft|m) ?365\\b", "\\bteams\\b", "\\bonedrive\\b", "\\bpurview\\b", "^(?:microsoft )?github (?!repo:)"]}}]}},
+ {"name": "Microsoft (other products)", "tags": [], "match": {"all": [{"field": "vendor", "op": "matches", "value": "^microsoft"}, {"not": {"field": "product", "op": "matches", "value": ["\\bwindows\\b", "internet information services", "\\biis\\b", "\\.net\\b", "asp\\.net", "\\bazure\\b", "^azl\\d", "\\bentra\\b", "azure active directory", "exchange", "sharepoint", "\\boffice\\b", "\\bword\\b", "\\bexcel\\b", "\\boutlook\\b", "365 apps", "sql server", "\\bedge\\b", "\\b(?:microsoft|m) ?365\\b", "^(?!.*\\bteams\\s+sdk\\b).*\\bteams\\b", "\\bonedrive\\b", "\\bpurview\\b", "^(?:microsoft )?github (?!repo:)"]}}]}},
  {"name": "WatchGuard", "tags": ["edge-device", "internet-facing"], "match": {"field": "vendor", "op": "matches", "value": "^watchguard"}},
  {"name": "MikroTik", "tags": ["edge-device", "internet-facing"], "match": {"field": "vendor", "op": "matches", "value": "^mikrotik"}},
  {"name": "Ubiquiti", "tags": ["edge-device"], "match": {"field": "vendor", "op": "matches", "value": "^ubiquiti"}},
