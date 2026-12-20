@@ -38,6 +38,22 @@ class Storage(unittest.TestCase):
             journal.log(self.cfg, self.state, found, [], when.isoformat())
             self.assertEqual(journal.errors, [])
 
+    def test_resume_reuses_product_evidence_and_preserves_prior_tiers(self):
+        self.record(2, dict(sa.fact("lab", A, [("Acme", "Widget")]),
+                            advisory_source="lab", advised_at=days_ago(2)))
+        memory = {}
+        backtest.replay_observed(self.db, self.cfg, memory=memory)
+        # An unchanged poll and an escalation without product details, both at the same time.
+        self.record(1)
+        self.record(1, sa.fact("lab", A, [], exploited_sources=["lab"]))
+        with patch.object(sa, "judge", wraps=sa.judge) as judge:
+            result = backtest.replay_observed(self.db, self.cfg, after=1,
+                                              memory=json.loads(json.dumps(memory)))
+        self.assertEqual(judge.call_count, 2)
+        self.assertEqual([(a["tier"], a["when"]) for a in result[A]],
+                         [("patch_soon", days_ago(2)), ("act_now", days_ago(1))])
+        self.assertEqual(result, backtest.replay_observed(self.db, self.cfg))
+
     def test_retention_keeps_reused_revisions_and_permanent_delivery_records(self):
         self.cfg["cfg"]["history_retention_days"] = 2
         row = sa.fact("lab", A, [("Acme", "Widget")])

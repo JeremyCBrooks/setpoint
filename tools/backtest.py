@@ -468,20 +468,25 @@ def with_advisories(findings, sent, extra, conf, start, end):
     return revised
 
 
-def replay_observed(path, conf):
-    """Replay only revisions actually captured locally, in observation order, without outbound calls."""
+def replay_observed(path, conf, *, after=0, memory=None):
+    """Replay captured cycles offline. Only resume with matching, validated snapshot memory."""
     cutoff = alert_history.retained_from(path)
     if cutoff:
         print(f"Incomplete replay. History before {cutoff} UTC expired. Earlier evidence and "
               "alert decisions may be missing, so matches and first alert times may differ.")
-    state = {"seen": {}, "flaws": {}, "listings": {}}
-    sent = {}
-    warned = False
+    if after:
+        if not memory or not memory["state"].get("last_run"):
+            raise ValueError("Cannot skip recorded cycles without replay memory")
+        state, sent = memory["state"], memory["sent"]
+        if "_baseline_silent" in state:
+            state["_baseline_silent"] = set(state["_baseline_silent"])
+    else:
+        state = {"seen": {}, "flaws": {}, "listings": {}}
+        sent = {}
     subscriptions = sa.subscribed_sources(conf["cfg"])
-    for context, rows in alert_history.cycles(path):
-        if context.get("legacy") and not warned:
-            print("Earlier history contains only revisions. Empty polls and recovery times are unknown.")
-            warned = True
+    legacy = memory["legacy"] if after else False
+    for context, rows in alert_history.cycles(path, after=after):
+        legacy = legacy or bool(context.get("legacy"))
         stamp = context["at"]
         when = sa.parse_dt(stamp)
         with sa.clock_set(when):
@@ -502,14 +507,23 @@ def replay_observed(path, conf):
                 alerts = sa.first_run_policy(alerts, conf["tiers"], state, stamp)
         for a in alerts:
             state["seen"][f"{a['tier']}|{a['id']}"] = stamp
-            sent.setdefault(a["id"], []).append({"tier": a["tier"], "when": when, "products": a["stack"]})
+            sent.setdefault(a["id"], []).append({"tier": a["tier"], "when": stamp, "products": a["stack"]})
         state["last_run"] = stamp
     if not state.get("last_run"):
         raise ValueError("No observed revisions available")
+    if legacy:
+        print("Earlier history contains only revisions. Empty polls and recovery times are unknown.")
+    if memory is not None:
+        state.pop("_inputs", None)
+        state.pop("_decision", None)
+        if "_baseline_silent" in state:
+            state["_baseline_silent"] = sorted(state["_baseline_silent"])
+        memory.update(state=state, sent=sent, legacy=legacy)
     grouped = {}
     for original, batch in sent.items():
         key = issue_identity.resolve(state["aliases"],original)
-        grouped.setdefault(key,[]).extend({**a, "reported_id": original} for a in batch)
+        grouped.setdefault(key,[]).extend({**a, "when": sa.parse_dt(a["when"]), "reported_id": original}
+                                          for a in batch)
     return {key:sorted(batch,key=lambda a:a["when"]) for key,batch in grouped.items()}
 
 

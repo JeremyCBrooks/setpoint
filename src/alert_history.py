@@ -190,12 +190,12 @@ def observations(path):
             yield json.loads(body)
 
 
-def cycles(path):
+def cycles(path, *, after=0):
     """Read old revision-only history first. New cycles include unchanged and empty polls."""
     with closing(read(path)) as db:
         exists = db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='decision_cycles'").fetchone()
         first = db.execute("SELECT context FROM decision_cycles ORDER BY cycle LIMIT 1").fetchone() if exists else None
-        if not first or json.loads(first[0]).get("legacy_through"):
+        if not after and (not first or json.loads(first[0]).get("legacy_through")):
             bound = json.loads(first[0])["legacy_through"] if first else 2**63-1
             cutoff = retained_from(path) or "0001-01-01"
             historic = db.execute("""SELECT body FROM observations WHERE rowid<=?
@@ -205,7 +205,8 @@ def cycles(path):
                 yield {"at": stamp, "legacy": True}, list(batch)
         if not first:
             return
-        for context, packed in db.execute("SELECT context,revisions FROM decision_cycles ORDER BY cycle"):
+        for context, packed in db.execute(
+                "SELECT context,revisions FROM decision_cycles WHERE cycle>? ORDER BY cycle", (after,)):
             refs = unpack(packed)
             rows = []
             for offset in range(0, len(refs), 500):
