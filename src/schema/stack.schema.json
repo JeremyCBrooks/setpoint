@@ -1520,7 +1520,7 @@
       "type": "number",
       "exclusiveMinimum": 0,
       "default": 60,
-      "description": "Only one alerting run may happen at a time. A lock older than this many minutes is treated as left by a run that died."
+      "description": "Maximum lock age in minutes when the owner cannot be checked. On POSIX a known dead owner releases the lock on the next run."
     },
     "max_catch_up_days": {
       "type": "number",

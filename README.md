@@ -131,6 +131,10 @@ uv run src/setpoint.py --watch
 The watcher starts immediately, reloads settings each cycle and waits for the next poll.
 Leave the terminal open. Press Ctrl+C to stop.
 
+On macOS and Linux a restarted watcher checks the process ID recorded in the run lock.
+It can reclaim a dead watcher's lock immediately. When the owner cannot be checked,
+`lock_stale_minutes` controls how long the watcher waits.
+
 For unattended operation, choose one method.
 
 - Run the watcher under a service manager that starts it at boot and restarts it on failure.

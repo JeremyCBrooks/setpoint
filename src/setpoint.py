@@ -3165,10 +3165,26 @@ class RunLock:
         os.utime(self.path)
 
 
+def lock_owner_alive(path):
+    """On POSIX signal zero checks process existence without signalling the watcher."""
+    if os.name != "posix":
+        return None
+    try:
+        match = re.fullmatch(r"\S+ pid ([1-9]\d*) started .+", path.read_text(encoding="utf-8"))
+        if not match:
+            return None
+        os.kill(int(match[1]), 0)
+        return True
+    except ProcessLookupError:
+        return False
+    except (OSError, ValueError, OverflowError):
+        return None
+
+
 @contextlib.contextmanager
 def run_lock(path, stale_minutes):
     """Allow one alerting run at a time: two overlapping runs would both send the same alerts.
-    A lock not refreshed for stale_minutes was left by a run that died, and is taken over."""
+    Fall back to the age threshold when owner liveness cannot be checked."""
     lock = RunLock(path)
     for attempt in (1, 2):
         try:
@@ -3176,10 +3192,14 @@ def run_lock(path, stale_minutes):
             break
         except FileExistsError:
             try:
-                age_minutes = (time.time() - path.stat().st_mtime) / 60
+                original = path.stat()
+                age_minutes = (time.time() - original.st_mtime) / 60
+                alive = lock_owner_alive(path)
+                if not os.path.samestat(original, path.stat()):
+                    continue
             except OSError:
                 continue          # it vanished between the two calls: try again
-            if attempt == 2 or age_minutes <= stale_minutes:
+            if attempt == 2 or alive or (alive is None and age_minutes <= stale_minutes):
                 raise AlreadyRunning(f"lock file {path.name} was last refreshed {age_minutes:.0f} minute(s) ago")
             path.unlink(missing_ok=True)
     else:

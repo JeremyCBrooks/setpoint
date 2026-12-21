@@ -64,6 +64,20 @@ class Boundaries(unittest.TestCase):
                 with self.assertRaises(sa.AlreadyRunning):
                     lock.refresh()
 
+    def test_watcher_restart_recovers_a_dead_owner_but_never_steals_from_a_live_one(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "lock"
+            path.write_text("token pid 1234 started earlier")
+            with patch.object(sa.os, "name", "posix"), patch.object(sa.os, "kill") as probe:
+                with self.assertRaises(sa.AlreadyRunning):
+                    with sa.run_lock(path, 60):
+                        self.fail("live owner was replaced")
+                probe.assert_called_with(1234, 0)
+                probe.side_effect = ProcessLookupError
+                with sa.run_lock(path, 60) as lock:
+                    lock.refresh()
+            self.assertFalse(path.exists())
+
     def test_partial_microsoft_document_preserves_good_rows(self):
         doc = {"Vulnerability":[None, {"CVE":"CVE-2026-1234", "RevisionHistory":[{"Date":NOW.isoformat()}],
                                      "CVSSScoreSets":[{"BaseScore":9.3}]}]}
