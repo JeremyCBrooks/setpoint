@@ -294,6 +294,44 @@ class Matching(unittest.TestCase):
         keyword = {"name": "K", "match": T("text", "contains", "widget")}
         self.assertTrue(sa.matched_products(finding(pairs=[]), [keyword]))   # keyword product works without pairs
 
+    def test_a_label_judged_once_is_not_judged_again_for_the_next_flaw(self):
+        product = json.loads(json.dumps(WIDGET))
+        searched = []
+        real = sa.OPS["matches"]
+
+        def counting(actual, value):
+            searched.append(actual)
+            return real(actual, value)
+        with mock.patch.dict(sa.OPS, {"matches": counting}):
+            first = sa.matched_products(finding(id="CVE-2026-1", pairs=[("Acme", "Widget Server"), ("Acme", "Toaster")]), [product])
+            self.assertTrue(searched)
+            searched.clear()
+            second = sa.matched_products(finding(id="CVE-2026-2", pairs=[("Acme", "Toaster"), ("Acme", "Widget Server")], title="other"), [product])
+        self.assertEqual(searched, [])
+        for found in (first, second):
+            self.assertEqual([(p["name"], vendor, label) for p, vendor, label in found], [("Widget", "Acme", "Widget Server")])
+
+    def test_a_condition_on_other_facts_is_judged_for_every_flaw(self):
+        by_title = {"name": "P", "match": {"all": [T("vendor", "matches", "^acme"), T("title", "matches", "leak")]}}
+        possible = {"name": "Q", "match": T("product", "==", "Exact"),
+                    "possible": {"all": [T("vendor", "==", "Acme"), T("cvss", ">=", 9)]}}
+        quiet, loud = finding(pairs=[("Acme", "Core")], title="notice"), finding(pairs=[("Acme", "Core")], title="memory leak")
+        self.assertEqual(sa.matched_products(quiet, [by_title]), [])
+        self.assertEqual(len(sa.matched_products(loud, [by_title])), 1)
+        self.assertEqual(sa.matched_products(quiet, [by_title]), [])
+        low, high = finding(pairs=[("Acme", "Core")], cvss=5.0), finding(pairs=[("Acme", "Core")], cvss=9.8)
+        self.assertEqual([status for *_, status in sa.product_evidence(low, [possible])], [])
+        self.assertEqual([status for *_, status in sa.product_evidence(high, [possible])], ["uncertain"])
+
+    def test_a_replaced_condition_is_judged_afresh(self):
+        product = json.loads(json.dumps(WIDGET))
+        f = finding(pairs=[("Acme", "Widget Server")])
+        self.assertEqual(len(sa.matched_products(f, [product])), 1)
+        product["match"] = T("product", "==", "Toaster")
+        self.assertEqual(sa.matched_products(f, [product]), [])
+        product["match"] = T("product", "==", "widget server")
+        self.assertEqual(len(sa.matched_products(f, [product])), 1)
+
     def test_combine_merges_sources(self):
         a = sa.fact("euvd", "CVE-1", [("Acme", "Widget")], "", published=days_ago(5), cvss=7.5, epss=0.1)
         b = sa.fact("circl_kev", "CVE-1", [("ACME", "Widget Server")], "Nickname", cvss=9.8,

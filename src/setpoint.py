@@ -1746,6 +1746,45 @@ def excluded_label(product, label):
     return False
 
 
+_LABEL_OPS = ("==", "!=", "matches", "contains", "in", "exists")
+_label_verdicts = {}  # id(condition) -> (condition, {(vendor, label): bool}), or (condition, None)
+
+
+def _reads_only_the_label(cond):
+    """True when the answer can depend on nothing but the vendor and product label under test."""
+    try:
+        for group in ("all", "any"):
+            if group in cond:
+                return all(_reads_only_the_label(c) for c in cond[group])
+        if "not" in cond:
+            return _reads_only_the_label(cond["not"])
+        return cond["field"] in ("vendor", "product") and cond["op"] in _LABEL_OPS
+    except (KeyError, TypeError):
+        return False
+
+
+def label_applies(cond, vendor, label, contexts):
+    """Whether a product condition holds for one vendor and product label of a flaw.
+
+    Most catalog conditions read only that label, so their answer is the same for every flaw and every
+    run and is worked out once. Any other condition is judged against the flaw's own evidence each time.
+    The condition object is kept so its identity stays unique. Replace a condition to change it."""
+    entry = _label_verdicts.get(id(cond))
+    if entry is None or entry[0] is not cond:
+        if len(_label_verdicts) > 4096:
+            _label_verdicts.clear()
+        entry = _label_verdicts[id(cond)] = (cond, {} if _reads_only_the_label(cond) else None)
+    known = entry[1]
+    if known is None:
+        return any(evaluate(cond, ctx) for ctx in contexts())
+    key = (vendor, label)
+    if key not in known:
+        if len(known) > 200_000:
+            known.clear()
+        known[key] = evaluate(cond, {"vendor": vendor, "product": label})
+    return known[key]
+
+
 def product_evidence(finding, products):
     """An exact label takes priority over ambiguous evidence, regardless of source order."""
     contexts = {}
@@ -1755,12 +1794,14 @@ def product_evidence(finding, products):
             vendor, label = vendor.strip(), label.strip()
             if excluded_label(product, label):
                 continue
-            if (vendor,label) not in contexts:
-                contexts[vendor,label] = list(labelled_contexts(finding,vendor,label))
-            labelled = contexts[vendor,label]
-            if any(evaluate(product["match"], ctx) for ctx in labelled):
+
+            def labelled(pair=(vendor, label)):
+                if pair not in contexts:
+                    contexts[pair] = list(labelled_contexts(finding, *pair))
+                return contexts[pair]
+            if label_applies(product["match"], vendor, label, labelled):
                 confirmed.append((product, vendor, label, "confirmed"))
-            elif "possible" in product and any(evaluate(product["possible"], ctx) for ctx in labelled):
+            elif "possible" in product and label_applies(product["possible"], vendor, label, labelled):
                 possible.append((product, vendor, label, "uncertain"))
         yield from confirmed or possible
 
