@@ -64,20 +64,6 @@ class Boundaries(unittest.TestCase):
                 with self.assertRaises(sa.AlreadyRunning):
                     lock.refresh()
 
-    def test_watcher_restart_recovers_a_dead_owner_but_never_steals_from_a_live_one(self):
-        with tempfile.TemporaryDirectory() as folder:
-            path = Path(folder) / "lock"
-            path.write_text("token pid 1234 started earlier")
-            with patch.object(sa.os, "name", "posix"), patch.object(sa.os, "kill") as probe:
-                with self.assertRaises(sa.AlreadyRunning):
-                    with sa.run_lock(path, 60):
-                        self.fail("live owner was replaced")
-                probe.assert_called_with(1234, 0)
-                probe.side_effect = ProcessLookupError
-                with sa.run_lock(path, 60) as lock:
-                    lock.refresh()
-            self.assertFalse(path.exists())
-
     def test_partial_microsoft_document_preserves_good_rows(self):
         doc = {"Vulnerability":[None, {"CVE":"CVE-2026-1234", "RevisionHistory":[{"Date":NOW.isoformat()}],
                                      "CVSSScoreSets":[{"BaseScore":9.3}]}]}
@@ -166,6 +152,37 @@ class Boundaries(unittest.TestCase):
 
 
 class DeliveryOrder(RunHarness, unittest.TestCase):
+    def test_restart_waits_for_live_owner_then_delivers_once_after_owner_dies(self):
+        import os
+        from types import SimpleNamespace
+
+        # Use the real lock format and alert pipeline. Simulate process liveness even on Windows.
+        system = SimpleNamespace(**vars(os))
+        system.name = "posix"
+        alive = True
+
+        def probe(pid, signal):
+            if signal != 0:
+                self.fail("the watcher must never signal the owner")
+            if not alive or pid != os.getpid():
+                raise ProcessLookupError
+
+        system.kill = probe
+        path = self.dir / "state.json.lock"
+        with patch.object(sa, "os", system), sa.run_lock(path, 60) as owner:
+            old = path.stat().st_mtime - 7200
+            os.utime(path, (old, old))
+            self.assertEqual(self.go(), 0)
+            self.assertFalse(self.state.exists())
+            self.assertEqual(self.sent, [])
+            owner.refresh()
+            alive = False
+            self.assertEqual(self.go(), 0)
+            self.assertEqual(self.sent, [("teams", ["CVE-2026-1"], [])])
+        self.assertFalse(path.exists())
+        self.assertEqual(self.go(), 0)
+        self.assertEqual(len(self.sent), 1)
+
     def test_retry_in_a_second_channel_does_not_count_as_a_second_issue(self):
         import sqlite3
         channels = {name: {"webhook_url": "http://127.0.0.1:9/test"} for name in ("teams","slack")}
