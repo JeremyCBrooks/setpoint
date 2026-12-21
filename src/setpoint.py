@@ -2270,6 +2270,18 @@ def active_channels(delivery, *, warn=None):
     return out
 
 
+def intended_channels(delivery, active):
+    """Keep configured webhook obligations even when the runtime lacks credentials."""
+    routes = {name: {} for name in active}
+    for name in WEBHOOKS:
+        spec = delivery.get(name, {})
+        if spec.get("enabled", True) and (spec.get("enabled") or spec.get("webhook_env") or spec.get("webhook_url")):
+            routes[name] = {"exploited_only": name == "incident_io" and spec.get("exploited_only", False)}
+    if delivery.get("email", {}).get("enabled", True) and delivery.get("email", {}).get("smtp_host"):
+        routes["email"] = {}
+    return routes
+
+
 def chat_row(group):
     if len(group)==1:
         return group[0]
@@ -2525,6 +2537,10 @@ def main(argv=None, *, on_complete=None):
         result = health(conf, snapshot)
         if not channels:
             print("No usable delivery channel is configured.")
+            return 1
+        missing = intended_channels(delivery, channels).keys() - channels.keys()
+        if missing:
+            print("Inactive delivery channels:", ", ".join(sorted(missing)))
             return 1
         return result
     if "--check" in flags:
@@ -3523,19 +3539,24 @@ def dispatch_batch(conf, state, new, findings, channels, limit, timeout, keep_al
     # into a send_on_first_run alert. Accepted alerts must never be reopened.
     if baseline and state.get("_baseline_silent"):
         record["baseline_silent"] = sorted(state["_baseline_silent"])
-    problem = save_state(conf["state_path"], {**record, "pending": queue_for(channels, new, state["pending"], tiers)})
+    delivery = cfg.get("delivery", {})
+    routes = intended_channels(delivery, channels)
+    prepared = queue_for(routes, new, state["pending"], tiers)
+    for alert in new:
+        alert["destinations"] = sorted(name for name, batch in prepared.items() if alert in batch)
+        alert["queued_at"] = now
+    problem = save_state(conf["state_path"], {**record, "pending": prepared})
     if problem:
         print(f"{problem}\nNothing was sent, because alerts that cannot be remembered would repeat on every run.")
         return False
 
     journal = DeliveryJournal(conf["state_path"], record, keep_alive)
-    delivery = cfg.get("delivery", {})
     announce = source_notices(summary, delivery, new, final)
     recipients = channels.keys() - summary.deferred
     if not new or channels.get("incident_io", {}).get("exploited_only"):
         # Standalone incident.io events have their own per-source recovery state.
         recipients.discard("incident_io")
-    pending, failures = deliver(channels, new, announce, state["pending"], tiers, limit, timeout,
+    pending, failures = deliver(channels, [], announce, prepared, tiers, limit, timeout,
                                 journal.checkpoint, journal.attempted, summary.deferred, error_channels=recipients)
     if announce and len(failures) < len(recipients):
         summary.announced.update({error.partition(":")[0]: now for error in announce})

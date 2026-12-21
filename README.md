@@ -236,6 +236,12 @@ how to compare missed alerts, timing and volume.
 
 ## Monitor and troubleshoot
 
+An enabled webhook keeps its own eligible alerts while its URL or token is missing.
+As long as another channel is usable the watcher continues to collect evidence.
+Restoring the credentials releases the saved queue even if the bulletin has disappeared.
+With no usable channel, collection pauses. The health check reports inactive destinations.
+New queue entries preserve the decision time and intended channel names without credentials.
+
 Run `uv run src/setpoint.py --health` from an independent job and report nonzero exits
 through a separate channel. This local check stays unhealthy until the first completed run.
 The default stale threshold is 60 minutes. Scheduled sources get that allowance beyond their

@@ -91,6 +91,7 @@ class Projection:
     counts: Counter = field(default_factory=Counter)
     dates: dict = field(default_factory=dict)
     present: set = field(default_factory=set)
+    unmapped: set = field(default_factory=set)
     reasons: dict = field(default_factory=lambda: defaultdict(list))
     review: set = field(default_factory=set)
     notes: list = field(default_factory=list)
@@ -196,6 +197,7 @@ def admit(view, previous, observed, mapping, catalog, now, limit):
     admitted = set()
     for tech, stamp in observed.items():
         if tech not in mapping or tech in missing:
+            view.unmapped.add(tech)
             view.counts["unmapped"] += 1
             if tech not in missing:
                 view.notes.append(f"Unmapped: {tech}")
