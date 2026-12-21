@@ -53,6 +53,14 @@ class Storage(unittest.TestCase):
         self.assertEqual([(a["tier"], a["when"]) for a in result[A]],
                          [("patch_soon", days_ago(2)), ("act_now", days_ago(1))])
         self.assertEqual(result, backtest.replay_observed(self.db, self.cfg))
+        # The same history replayed in saved parts gives the same answer as one pass.
+        parts = {}
+        backtest.replay_observed(self.db, self.cfg, memory=parts, until=2)
+        self.assertEqual(parts["state"]["last_run"], json.loads(json.dumps(parts))["state"]["last_run"])
+        with patch.object(sa, "judge", wraps=sa.judge) as judge:
+            rest = backtest.replay_observed(self.db, self.cfg, after=2, until=3, memory=json.loads(json.dumps(parts)))
+        self.assertEqual(judge.call_count, 1)
+        self.assertEqual(rest, result)
 
     def test_retention_keeps_reused_revisions_and_permanent_delivery_records(self):
         self.cfg["cfg"]["history_retention_days"] = 2

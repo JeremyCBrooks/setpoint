@@ -468,8 +468,9 @@ def with_advisories(findings, sent, extra, conf, start, end):
     return revised
 
 
-def replay_observed(path, conf, *, after=0, memory=None):
-    """Replay captured cycles offline. Only resume with matching, validated snapshot memory."""
+def replay_observed(path, conf, *, after=0, memory=None, until=None):
+    """Replay captured cycles offline. Only resume with matching, validated snapshot memory.
+    `until` ends the replay after that cycle. Continue from there with the same memory."""
     cutoff = alert_history.retained_from(path)
     if cutoff:
         print(f"Incomplete replay. History before {cutoff} UTC expired. Earlier evidence and "
@@ -485,7 +486,7 @@ def replay_observed(path, conf, *, after=0, memory=None):
         sent = {}
     subscriptions = sa.subscribed_sources(conf["cfg"])
     legacy = memory["legacy"] if after else False
-    for context, rows in alert_history.cycles(path, after=after):
+    for context, rows in alert_history.cycles(path, after=after, until=until):
         legacy = legacy or bool(context.get("legacy"))
         stamp = context["at"]
         when = sa.parse_dt(stamp)

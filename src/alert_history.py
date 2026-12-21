@@ -190,8 +190,9 @@ def observations(path):
             yield json.loads(body)
 
 
-def cycles(path, *, after=0):
-    """Read old revision-only history first. New cycles include unchanged and empty polls."""
+def cycles(path, *, after=0, until=None):
+    """Read old revision-only history first. New cycles include unchanged and empty polls.
+    `until` stops after that cycle, so a long replay can be done and saved in parts."""
     with closing(read(path)) as db:
         exists = db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='decision_cycles'").fetchone()
         first = db.execute("SELECT context FROM decision_cycles ORDER BY cycle LIMIT 1").fetchone() if exists else None
@@ -206,7 +207,8 @@ def cycles(path, *, after=0):
         if not first:
             return
         for context, packed in db.execute(
-                "SELECT context,revisions FROM decision_cycles WHERE cycle>? ORDER BY cycle", (after,)):
+                "SELECT context,revisions FROM decision_cycles WHERE cycle>? AND cycle<=? ORDER BY cycle",
+                (after, 2**63-1 if until is None else until)):
             refs = unpack(packed)
             rows = []
             for offset in range(0, len(refs), 500):
