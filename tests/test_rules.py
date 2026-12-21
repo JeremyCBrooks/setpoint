@@ -323,6 +323,29 @@ class Matching(unittest.TestCase):
         self.assertEqual([status for *_, status in sa.product_evidence(low, [possible])], [])
         self.assertEqual([status for *_, status in sa.product_evidence(high, [possible])], ["uncertain"])
 
+    def test_a_label_that_rules_a_product_out_settles_it_without_reading_the_flaw(self):
+        product = {"name": "P", "match": {"all": [T("vendor", "matches", "^acme"),
+                                                  {"any": [T("product", "matches", "widget"), T("title", "matches", "leak")]}]}}
+        read = []
+        real = sa.OPS["matches"]
+
+        def counting(actual, value):
+            read.append(actual)
+            return real(actual, value)
+        with mock.patch.dict(sa.OPS, {"matches": counting}):
+            self.assertEqual(sa.matched_products(finding(pairs=[("Other", "Core")], title="memory leak"), [product]), [])
+            read.clear()
+            self.assertEqual(sa.matched_products(finding(pairs=[("Other", "Core")], title="another leak"), [product]), [])
+            self.assertEqual(read, [])  # the vendor alone already ruled it out
+            # The label cannot settle these: the title decides, flaw by flaw.
+            self.assertEqual(sa.matched_products(finding(pairs=[("Acme", "Core")], title="notice"), [product]), [])
+            self.assertEqual(len(sa.matched_products(finding(pairs=[("Acme", "Core")], title="memory leak"), [product])), 1)
+            self.assertEqual(len(sa.matched_products(finding(pairs=[("Acme", "Widget")], title="notice"), [product])), 1)
+        negated = {"name": "N", "match": {"not": {"any": [T("vendor", "==", "Other"), T("title", "matches", "leak")]}}}
+        self.assertEqual(sa.matched_products(finding(pairs=[("Other", "Core")], title="notice"), [negated]), [])
+        self.assertEqual(sa.matched_products(finding(pairs=[("Acme", "Core")], title="memory leak"), [negated]), [])
+        self.assertEqual(len(sa.matched_products(finding(pairs=[("Acme", "Core")], title="notice"), [negated])), 1)
+
     def test_a_replaced_condition_is_judged_afresh(self):
         product = json.loads(json.dumps(WIDGET))
         f = finding(pairs=[("Acme", "Widget Server")])

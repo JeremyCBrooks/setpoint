@@ -1747,42 +1747,49 @@ def excluded_label(product, label):
 
 
 _LABEL_OPS = ("==", "!=", "matches", "contains", "in", "exists")
-_label_verdicts = {}  # id(condition) -> (condition, {(vendor, label): bool}), or (condition, None)
+_label_verdicts = {}  # id(condition) -> (condition, {(vendor, label): True, False or None})
 
 
-def _reads_only_the_label(cond):
-    """True when the answer can depend on nothing but the vendor and product label under test."""
-    try:
-        for group in ("all", "any"):
-            if group in cond:
-                return all(_reads_only_the_label(c) for c in cond[group])
-        if "not" in cond:
-            return _reads_only_the_label(cond["not"])
-        return cond["field"] in ("vendor", "product") and cond["op"] in _LABEL_OPS
-    except (KeyError, TypeError):
-        return False
+def _from_label(cond, ctx):
+    """What the vendor and product label alone settle: True, False, or None when other evidence decides."""
+    for group, settles in (("all", False), ("any", True)):
+        if group in cond:
+            undecided = False
+            for part in cond[group]:
+                verdict = _from_label(part, ctx)
+                if verdict is settles:
+                    return settles
+                undecided = undecided or verdict is None
+            return None if undecided else not settles
+    if "not" in cond:
+        verdict = _from_label(cond["not"], ctx)
+        return None if verdict is None else not verdict
+    if cond["field"] in ("vendor", "product") and cond["op"] in _LABEL_OPS:
+        return bool(OPS[cond["op"]](ctx[cond["field"]], cond.get("value")))
+    return None
 
 
 def label_applies(cond, vendor, label, contexts):
     """Whether a product condition holds for one vendor and product label of a flaw.
 
-    Most catalog conditions read only that label, so their answer is the same for every flaw and every
-    run and is worked out once. Any other condition is judged against the flaw's own evidence each time.
+    Whatever the label settles by itself is the same for every flaw and every run, so it is worked out
+    once. Only when the label leaves it open is the condition judged against the flaw's own evidence.
     The condition object is kept so its identity stays unique. Replace a condition to change it."""
     entry = _label_verdicts.get(id(cond))
     if entry is None or entry[0] is not cond:
         if len(_label_verdicts) > 4096:
             _label_verdicts.clear()
-        entry = _label_verdicts[id(cond)] = (cond, {} if _reads_only_the_label(cond) else None)
-    known = entry[1]
-    if known is None:
-        return any(evaluate(cond, ctx) for ctx in contexts())
-    key = (vendor, label)
+        entry = _label_verdicts[id(cond)] = (cond, {})
+    known, key = entry[1], (vendor, label)
     if key not in known:
         if len(known) > 200_000:
             known.clear()
-        known[key] = evaluate(cond, {"vendor": vendor, "product": label})
-    return known[key]
+        try:
+            known[key] = _from_label(cond, {"vendor": vendor, "product": label})
+        except (KeyError, TypeError, ValueError, re.error):
+            known[key] = None  # judge it in full, exactly as written
+    verdict = known[key]
+    return any(evaluate(cond, ctx) for ctx in contexts()) if verdict is None else verdict
 
 
 def product_evidence(finding, products):
