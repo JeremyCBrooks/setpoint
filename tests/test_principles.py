@@ -183,6 +183,32 @@ class DeliveryOrder(RunHarness, unittest.TestCase):
         self.assertEqual(self.go(), 0)
         self.assertEqual(len(self.sent), 1)
 
+    def test_a_dead_watchers_process_number_given_to_another_program_does_not_hold_alerts_back(self):
+        import os
+        from types import SimpleNamespace
+
+        system = SimpleNamespace(**vars(os))
+        system.name, system.kill = "posix", lambda pid, signal: None  # some process has that number
+        path = self.dir / "state.json.lock"
+        started = sa.clock() - sa.timedelta(hours=5)
+        path.write_text(f"token pid 4242 started {started.isoformat()}", encoding="utf-8")
+
+        def alerts(lock_age_minutes, ps):
+            refreshed = sa.time.time() - lock_age_minutes * 60
+            os.utime(path, (refreshed, refreshed))
+            answer = {"side_effect": ps} if isinstance(ps, Exception) else {"return_value": SimpleNamespace(returncode=0, stdout=ps)}
+            with patch.object(sa, "os", system), patch.object(sa.subprocess, "run", **answer):
+                self.assertEqual(self.go(), 0)
+            return len(self.sent)
+
+        self.assertEqual(alerts(240, "   05:00:07\n"), 0)            # the owner itself: older than its lock
+        self.assertEqual(alerts(240, "2-03:00:00\n"), 0)             # days are counted
+        self.assertEqual(alerts(240, FileNotFoundError("ps")), 0)     # its age is unknown: the owner is respected
+        self.assertEqual(alerts(240, "nonsense"), 0)
+        self.assertEqual(alerts(5, "   03:00:00\n"), 0)              # a lock refreshed lately is in use, whatever ps says
+        self.assertEqual(alerts(240, "   03:00:00\n"), 1)            # started two hours after the lock was written
+        self.assertFalse(path.exists())
+
     def test_retry_in_a_second_channel_does_not_count_as_a_second_issue(self):
         import sqlite3
         channels = {name: {"webhook_url": "http://127.0.0.1:9/test"} for name in ("teams","slack")}

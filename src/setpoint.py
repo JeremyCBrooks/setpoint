@@ -27,6 +27,7 @@ import os
 import re
 import smtplib
 import ssl
+import subprocess
 import sys
 import time
 import traceback
@@ -3229,20 +3230,40 @@ class RunLock:
         os.utime(self.path)
 
 
-def lock_owner_alive(path):
-    """On POSIX signal zero checks process existence without signalling the watcher."""
+def process_started(pid):
+    """When a running process started, from its age. None if `ps` cannot say."""
+    try:
+        done = subprocess.run(["ps", "-o", "etime=", "-p", str(pid)], capture_output=True, text=True, timeout=5)
+    except (OSError, subprocess.SubprocessError, ValueError):
+        return None
+    age = re.fullmatch(r"(?:(?:(\d+)-)?(\d+):)?(\d+):(\d+)", done.stdout.strip())
+    if done.returncode or not age:
+        return None
+    days, hours, minutes, seconds = (int(n or 0) for n in age.groups())
+    return clock() - timedelta(days=days, hours=hours, minutes=minutes, seconds=seconds)
+
+
+def lock_owner_alive(path, overdue):
+    """On POSIX signal zero checks process existence without signalling the watcher. A process number is used
+    again after a crash or a restart, so when the lock is overdue for a refresh, a process that started after
+    the lock was written is another program and the owner is dead."""
     if os.name != "posix":
         return None
     try:
-        match = re.fullmatch(r"\S+ pid ([1-9]\d*) started .+", path.read_text(encoding="utf-8"))
+        match = re.fullmatch(r"\S+ pid ([1-9]\d*) started (.+)", path.read_text(encoding="utf-8"))
         if not match:
             return None
-        os.kill(int(match[1]), 0)
-        return True
+        pid = int(match[1])
+        os.kill(pid, 0)
     except ProcessLookupError:
         return False
     except (OSError, ValueError, OverflowError):
         return None
+    if overdue:
+        locked, started = parse_dt(match[2]), process_started(pid)
+        if locked and started and started > locked + timedelta(seconds=2):  # `ps` counts whole seconds
+            return False
+    return True
 
 
 @contextlib.contextmanager
@@ -3258,7 +3279,7 @@ def run_lock(path, stale_minutes):
             try:
                 original = path.stat()
                 age_minutes = (time.time() - original.st_mtime) / 60
-                alive = lock_owner_alive(path)
+                alive = lock_owner_alive(path, overdue=age_minutes > stale_minutes)
                 if not os.path.samestat(original, path.stat()):
                     continue
             except OSError:
