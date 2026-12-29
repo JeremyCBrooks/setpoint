@@ -846,6 +846,57 @@ class MicrosoftSource(unittest.TestCase):
         self.assertEqual(self.age_of(f["exploited_listed_at"]), 1)
         self.assertTrue(sa.evaluate(self.NEWLY_LISTED, f), "a flaw marked exploited yesterday must count as newly listed")
 
+    def entry(self, identifier, title, product, age=2):
+        return {"CVE": identifier, "Title": {"Value": title},
+                "RevisionHistory": [{"Date": days_ago(age).isoformat()}],
+                "ProductStatuses": [{"ProductID": [product], "Type": 3}],
+                "CVSSScoreSets": [{"BaseScore": 7.4}]}
+
+    def document(self, *entries):
+        return {"ProductTree": {"FullProductName": [{"ProductID": "win", "Value": "Windows Server 2022"},
+                                                    {"ProductID": "lin", "Value": "samba on Azure Linux 4.0"}]},
+                "Vulnerability": list(entries)}
+
+    def judge(self, state, rows):
+        windows = {"name": "Windows", "match": T("product", "matches", "^windows")}
+        cfg = {**conf([{"name": "exploited", "tier": "act_now", "when": T("exploited", "==", True)}], [windows]), "cfg": {}}
+        alerts = sa.judge(cfg, state, rows, NOW, False)[1]
+        state["seen"].update({sa.alert_key(a): NOW.isoformat() for a in alerts})
+        return [(a["id"], a["stack"]) for a in alerts]
+
+    def test_advisory_naming_a_cve_adds_its_products_to_reports_about_that_cve(self):
+        cve, state = "CVE-2026-5001", {"seen": {}, "pending": {}, "flaws": {}, "listings": {}}
+        advisory = self.entry("ADV260099", f"Signing nonce reuse ({cve})", "win")
+        # State written before the two identifiers were linked.
+        self.assertEqual(self.judge(state, [sa.fact("msrc", "ADV260099", [("Microsoft", "Windows Server 2022")])]), [])
+        listing = sa.fact("catalog", cve, [("Samba", "Samba")], exploited_sources=["kev"], exploited_at=days_ago(1))
+        self.assertEqual(self.judge(state, [listing]), [])
+        rows = sa.msrc_facts(self.document(advisory), days_ago(14))
+        self.assertEqual(self.judge(state, rows), [(cve, ["Windows"])])
+        self.assertNotIn("ADV260099", state["evidence"])
+        self.assertEqual(self.judge(state, rows), [])
+
+    def test_later_revision_of_the_cve_entry_keeps_products_from_the_advisory(self):
+        cve, state = "CVE-2026-5001", {"seen": {}, "pending": {}, "flaws": {}, "listings": {}}
+        both = self.document(self.entry("ADV260099", f"Signing nonce reuse ({cve})", "win"), self.entry(cve, "Samba flaw", "lin"))
+        self.judge(state, sa.msrc_facts(both, days_ago(14)))
+        # The advisory has left the reading window by the time the other entry is revised.
+        self.judge(state, sa.msrc_facts(self.document(self.entry(cve, "Samba flaw, revised", "lin", 0)), days_ago(1)))
+        self.judge(state, sa.msrc_facts(self.document(self.entry(cve, "Samba flaw, revised", "lin", 0)), days_ago(1)))
+        self.assertEqual(sorted(r["title"] for r in state["evidence"][cve]),
+                         ["Samba flaw, revised", f"Signing nonce reuse ({cve})"])
+        listing = sa.fact("catalog", cve, [("Samba", "Samba")], exploited_sources=["kev"], exploited_at=NOW)
+        self.assertEqual(self.judge(state, [listing]), [(cve, ["Windows"])])
+
+    def test_advisory_naming_no_cve_or_several_keeps_its_own_identifier(self):
+        for title in ("Guidance on relayed mail", "Hardening for CVE-2026-5001 and CVE-2026-5002"):
+            rows = sa.msrc_facts(self.document(self.entry("ADV260099", title, "win")), days_ago(14))
+            self.assertEqual([r["id"] for r in rows], ["ADV260099"], title)
+
+    def test_cve_entry_mentioning_another_cve_keeps_its_own_identifier(self):
+        rows = sa.msrc_facts(self.document(self.entry("CVE-2026-5003", "Incomplete fix for CVE-2026-5001", "win")), days_ago(14))
+        self.assertEqual([r["id"] for r in rows], ["CVE-2026-5003"])
+
     def test_old_exploited_flaw_revised_for_another_reason_is_not_newly_listed(self):
         f = self.read("Yes", (400, "<p>Information published.</p>"), (2, "<p>Updated FAQ information. This is an informational change only.</p>"))
         self.assertEqual(self.age_of(f["exploited_listed_at"]), 400)

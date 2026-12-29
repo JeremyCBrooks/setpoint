@@ -282,6 +282,7 @@
             "op": "in",
             "value": [
               "astro_advisories",
+              "caddy_advisories",
               "django_releases",
               "laravel_advisories",
               "nextjs_advisories",

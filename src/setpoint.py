@@ -1074,6 +1074,14 @@ def msrc_records(v, names, cutoff, vendor, opts):
     vid = canonical_id(v.get("CVE"))
     if not vid:
         raise ValueError("missing identifier")
+    title = (v.get("Title") or {}).get("Value","")
+    link = record_url(opts["record_url"],vid)
+    # An advisory with its own number can be about one CVE. File it there, so that
+    # reports about the CVE reach the products only the advisory lists.
+    cited = {c.upper() for c in CVE_RE.findall(title)} if isinstance(title,str) else set()
+    aliases = []
+    if len(cited) == 1 and not CVE_RE.fullmatch(vid):
+        aliases, vid = [vid], cited.pop()
     # Ratings and vectors can differ across products in the same advisory.
     ratings, scores, flags = {}, {}, []
     for threat in v.get("Threats", []):
@@ -1099,11 +1107,15 @@ def msrc_records(v, names, cutoff, vendor, opts):
     marked = _msrc_marked_at(v, published, opts["revision_pattern"]) if exploited else None
     rows = []
     for (rating,score,vector), products in grouped.items():
-        row = fact(opts["_name"], vid, sorted(products), (v.get("Title") or {}).get("Value",""),
+        row = fact(opts["_name"], vid, sorted(products), title,
                    published=published, updated=updated, cvss=score, severity=rating, vector=vector,
                    exploited_sources=[opts["exploitation_source"]] if exploited else (),
                    exploited_at=marked, publicly_disclosed=any("Publicly Disclosed:Yes" in t for t in flags),
-                   link=record_url(opts["record_url"],vid))
+                   link=link)
+        # Two entries can share a CVE. A revision of one must not replace the other.
+        row["document_scoped"] = True
+        if aliases:
+            row["aliases"] = aliases
         if pids:
             row["assessment_scoped"] = True
         rows.append(row)
