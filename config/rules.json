@@ -3,6 +3,7 @@
   "_help": {
     "scope": "Rules normally require a confirmed product. scope uncertain only evaluates the optional possible condition when there is no exact match.",
     "evidence_groups": "Count related catalogs once for corroboration. Sources stay individually visible. Treat possible redistributions conservatively.",
+    "confirming_sources": "Catalogs whose listing confirms exploitation without a second origin. Used by exploited_confirmed_at.",
     "overview": "This file defines alert policy. products.json supplies the catalog, and stack.json selects products and can override them. Check edits from the project root with uv run src/setpoint.py --check.",
     "how_it_works": "For each matching product, enabled rules with the corresponding scope evaluate evidence left after ignores. With escalate_only enabled, the most urgent matching tier wins. First-run policy and delivery history determine whether a new alert goes out.",
     "conditions": "A condition is either a test {field, op, value} or a group: {\"all\": [...]}, {\"any\": [...]}, {\"not\": {...}}. Groups nest to any depth.",
@@ -43,6 +44,7 @@
       "exploited_source_count": "number of distinct origins after grouping related catalogs with evidence_groups",
       "exploited_at": "date of the latest exploitation evidence (some catalogs refresh this daily for old flaws)",
       "exploited_first_at": "earliest date a catalog is known to have listed it as exploited",
+      "exploited_confirmed_at": "when exploitation was confirmed: the earliest listing by a catalog in confirming_sources, or the first listing by a second origin. Missing while one unlisted origin stands alone",
       "exploited_first_sources": "catalogs with the earliest known exploitation listing, before later corroboration",
       "exploited_listed_at": "latest known listing start across catalogs. Baselines use claimed dates when available. Additions to a tracked complete catalog use local observation time. A partial listing added to a record read before uses local observation time. One in a record read for the first time keeps its claimed date",
       "cvss_changed_at": "when the tool saw the score of a flaw it already knew appear or change; empty for a flaw seen for the first time",

@@ -132,6 +132,60 @@ class Coverage(unittest.TestCase):
         self.assertEqual(f["exploited_source_count"], 1)
         self.assertEqual(len(f["exploited_sources"]), 3)
 
+    def corroboration(self):
+        """One catalog is a lead. A trusted catalog, or a second origin, confirms it."""
+        recent = lambda field: T(field, "within_days", 14)
+        cfg = {**conf([{"name": "lead", "tier": "watch", "when": recent("exploited_first_at")},
+                       {"name": "confirmed", "tier": "act_now", "when": recent("exploited_confirmed_at")}]), "cfg": {}}
+        cfg["evidence_groups"] = {"previdian": "cisa-kev", "euvd": "cisa-kev"}
+        cfg["confirming_sources"] = ["cisa-kev"]
+        state = memory()
+
+        def report(source, day):
+            with sa.clock_set(NOW + timedelta(days=day)):
+                row = listing("Acme", "Widget", source, sa.clock())
+                alerts = sa.judge(cfg, state, [row], sa.clock(), False)[1]
+                state["seen"].update({sa.alert_key(a): sa.clock().isoformat() for a in alerts})
+                return [a["tier"] for a in alerts]
+        return report
+
+    def test_single_catalog_is_a_lead_until_a_trusted_catalog_lists_it_even_much_later(self):
+        report = self.corroboration()
+        self.assertEqual(report("previdian", 0), ["watch"])
+        self.assertEqual(report("euvd", 1), [], "a related catalog is not a second opinion")
+        self.assertEqual(report("cisa-kev", 40), ["act_now"])
+        self.assertEqual(report("shadowserver", 90), [], "further listings of a confirmed flaw are not news")
+
+    def test_second_independent_catalog_confirms_a_lead(self):
+        report = self.corroboration()
+        self.assertEqual(report("previdian", 0), ["watch"])
+        self.assertEqual(report("shadowserver", 40), ["act_now"])
+
+    def test_trusted_catalog_confirms_alone(self):
+        self.assertEqual(self.corroboration()("cisa-kev", 0), ["act_now"])
+
+    def test_new_catalog_does_not_make_a_long_confirmed_flaw_look_new(self):
+        report = self.corroboration()
+        self.assertEqual(report("cisa-kev", -400), ["act_now"])
+        self.assertEqual(report("shadowserver", 0), [])
+
+    def test_undated_listing_counts_from_the_first_known_date(self):
+        rows = [listing("Acme", "Widget", "previdian"), listing("Acme", "Widget", "shadowserver", None)]
+        cfg = conf([{"name": "confirmed", "tier": "act_now", "when": T("exploited_confirmed_at", "within_days", 14)}])
+        self.assertEqual([a["tier"] for a in sa.apply_rules(sa.combine(rows), cfg)], ["act_now"])
+
+    def test_confirming_sources_must_be_a_list_of_names(self):
+        rules = sa.read_object(FIXTURES / "rules.json")
+        with tempfile.TemporaryDirectory() as folder:
+            stack = Path(folder) / "stack.json"
+            stack.write_text(json.dumps({"products": [{"name": "Widget", "match": T("product", "==", "Widget")}]}))
+            for value in ("cisa-kev", [""], [1], {}):
+                (Path(folder) / "rules.json").write_text(json.dumps({**rules, "confirming_sources": value}))
+                with self.subTest(value=value), self.assertRaisesRegex(sa.ConfigError, "confirming_sources must be a list"):
+                    sa.load_config(stack)
+            (Path(folder) / "rules.json").write_text(json.dumps({**rules, "confirming_sources": ["cisa-kev"]}))
+            self.assertEqual(sa.load_config(stack)["confirming_sources"], ["cisa-kev"])
+
     def test_optional_advisory_replay_only_credits_publication_within_window(self):
         cfg = self.cfg
         opts = {"url":"https://example.test","products":[

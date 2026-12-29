@@ -207,6 +207,7 @@
             "epss",
             "exploited",
             "exploited_at",
+            "exploited_confirmed_at",
             "exploited_first_at",
             "exploited_first_sources",
             "exploited_listed_at",

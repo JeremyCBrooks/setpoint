@@ -82,7 +82,7 @@ class PartialSourceError(Exception):
 FIELDS = {"reported_packages", "assessment_source", "confidentiality_impact", "integrity_impact", "availability_impact",
           "assessment_description", "advisory_id_basis", "advisory_category", "advisory_signals", "advisory_text", "verified_at", "advisory_source", "advised_at", "id", "has_cve", "title", "description", "text", "vendor", "product", "sources", "published", "updated",
           "cvss", "severity", "epss", "exploited", "exploited_sources", "exploited_source_count", "exploited_at", "exploited_first_at", "exploited_listed_at",
-          "exploited_first_sources", "in_cisa_kev", "ransomware", "publicly_disclosed", "attack_vector", "privileges_required",
+          "exploited_confirmed_at", "exploited_first_sources", "in_cisa_kev", "ransomware", "publicly_disclosed", "attack_vector", "privileges_required",
           "cvss_changed_at", "first_seen_at",
           "user_interaction", "stack.name", "stack.tags"}
 LIST_FIELDS = {"reported_packages", "advisory_signals", "exploited_sources", "exploited_first_sources", "sources", "stack.tags"}
@@ -375,13 +375,16 @@ def load_config(cfg_path, run=None, *, defer_inventory=False):
     origins = rules.get("evidence_groups", {})
     if not isinstance(origins, dict) or not all(isinstance(v, str) and v for v in origins.values()):
         raise ConfigError("evidence_groups must map catalog names to origin names")
+    confirming = rules.get("confirming_sources", [])
+    if not isinstance(confirming, list) or not all(isinstance(v, str) and v for v in confirming):
+        raise ConfigError("confirming_sources must be a list of catalog names")
     conf = {"cfg": cfg, "base": base, "tiers": tiers, "rules": active_rules, "run": run,
             "state_path": base / str(cfg.get("state_path") or ".setpoint-state.json"),
             "log_path": base / str(cfg.get("log_path") or "alerts.jsonl"),
             "http_cache": base / cfg["http_cache_path"] if cfg.get("http_cache_path") else None,
             "all_products": list(catalog.values()), "all_rules": rules.get("rules", []),
             "ignores": [ig for ig in ignores if ig.get("enabled", True)],
-            "evidence_groups": origins,
+            "evidence_groups": origins, "confirming_sources": confirming,
             "escalate_only": rules.get("escalate_only", True)}
     if "inventory" in cfg:
         try:
@@ -1849,6 +1852,17 @@ def group_origins(finding, conf):
     origins = conf.get("evidence_groups", {})
     finding["origins"] = sorted({origins.get(s, s) for s in finding["exploited_sources"]})
     finding["exploited_source_count"] = len(finding["origins"])
+    # Confirmed once a trusted catalog lists it or a second origin agrees, whichever came first.
+    # A listing without a date is as old as the first one that has a date.
+    first, dates, trusted = finding["exploited_first_at"], {}, []
+    for source in finding["exploited_sources"]:
+        when = finding["exploited_since"].get(source) or first
+        if when:
+            origin = origins.get(source, source)
+            dates[origin] = min(when, dates.get(origin, when))
+            if source in conf.get("confirming_sources", ()):
+                trusted.append(when)
+    finding["exploited_confirmed_at"] = min(trusted + sorted(dates.values())[1:2], default=None)
 
 
 def assess(finding, conf):

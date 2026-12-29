@@ -55,6 +55,13 @@
         "type": "string",
         "minLength": 1
       }
+    },
+    "confirming_sources": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
     }
   },
   "$defs": {
@@ -281,6 +288,7 @@
             "epss",
             "exploited",
             "exploited_at",
+            "exploited_confirmed_at",
             "exploited_first_at",
             "exploited_first_sources",
             "exploited_listed_at",
