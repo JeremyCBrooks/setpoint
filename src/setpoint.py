@@ -375,6 +375,9 @@ def load_config(cfg_path, run=None, *, defer_inventory=False):
     origins = rules.get("evidence_groups", {})
     if not isinstance(origins, dict) or not all(isinstance(v, str) and v for v in origins.values()):
         raise ConfigError("evidence_groups must map catalog names to origin names")
+    repeats = rules.get("repeated_listings", {})
+    if not isinstance(repeats, dict) or not all(isinstance(v, str) and v and v != k for k, v in repeats.items()):
+        raise ConfigError("repeated_listings must map a catalog name to the different catalog it can repeat")
     confirming = rules.get("confirming_sources", [])
     if not isinstance(confirming, list) or not all(isinstance(v, str) and v for v in confirming):
         raise ConfigError("confirming_sources must be a list of catalog names")
@@ -384,7 +387,7 @@ def load_config(cfg_path, run=None, *, defer_inventory=False):
             "http_cache": base / cfg["http_cache_path"] if cfg.get("http_cache_path") else None,
             "all_products": list(catalog.values()), "all_rules": rules.get("rules", []),
             "ignores": [ig for ig in ignores if ig.get("enabled", True)],
-            "evidence_groups": origins, "confirming_sources": confirming,
+            "evidence_groups": origins, "repeated_listings": repeats, "confirming_sources": confirming,
             "escalate_only": rules.get("escalate_only", True)}
     if "inventory" in cfg:
         try:
@@ -403,7 +406,8 @@ def known_catalogs(conf):
     cfg, origins = conf["cfg"], conf["evidence_groups"]
     readers = structured_readers(cfg).keys() | cfg.get("sources", {}).keys()
     # Labels cover sources too, and the name of a source is not the catalog it reads.
-    names = {*origins, *origins.values(), *(cfg.get("delivery", {}).get("timeline_labels", {}).keys() - readers)}
+    names = {*origins, *origins.values(), *conf["repeated_listings"], *conf["repeated_listings"].values(),
+             *(cfg.get("delivery", {}).get("timeline_labels", {}).keys() - readers)}
     for name in readers:
         opts = cfg.get("sources", {}).get(name, {})
         if isinstance(opts, dict):
@@ -1889,8 +1893,22 @@ def render(template, ctx, labels=None):
     return re.sub(r"\{([\w.]+)\}", show, template)
 
 
+def repeats_listing(finding, catalog, original):
+    """Whether a catalog only repeats another's listing: it gives no time, and the same day.
+    Compares the dates the catalogs publish. When the tool first saw them says nothing about copying."""
+    def claims(name):
+        return [when for row in finding.get("records", ()) if name in row["exploited_sources"]
+                for when in [_since(row).get(name)]]
+    days = {when.astimezone(timezone.utc).date() for when in claims(original) if when}
+    copies = [when and when.astimezone(timezone.utc) for when in claims(catalog)]
+    return bool(copies) and all(when and when.time() == datetime.min.time() and when.date() in days for when in copies)
+
+
 def group_origins(finding, conf):
-    origins = conf.get("evidence_groups", {})
+    origins = dict(conf.get("evidence_groups", {}))
+    for catalog, original in conf.get("repeated_listings", {}).items():
+        if repeats_listing(finding, catalog, original):
+            origins[catalog] = origins.get(original, original)
     finding["origins"] = sorted({origins.get(s, s) for s in finding["exploited_sources"]})
     finding["exploited_source_count"] = len(finding["origins"])
     # Confirmed once a trusted catalog lists it or a second origin agrees, whichever came first.

@@ -3,6 +3,7 @@
   "_help": {
     "scope": "Rules normally require a confirmed product. scope uncertain only evaluates the optional possible condition when there is no exact match.",
     "evidence_groups": "Count related catalogs once for corroboration. Sources stay individually visible. Treat possible redistributions conservatively.",
+    "repeated_listings": "Catalogs that sometimes copy another one. A listing with a date but no time, on the same UTC day as the other catalog's, is treated as a copy and not as a second report.",
     "confirming_sources": "Catalogs whose listing confirms exploitation without a second origin. Used by exploited_confirmed_at.",
     "overview": "This file defines alert policy. products.json supplies the catalog, and stack.json selects products and can override them. Check edits from the project root with uv run src/setpoint.py --check.",
     "how_it_works": "For each matching product, enabled rules with the corresponding scope evaluate evidence left after ignores. With escalate_only enabled, the most urgent matching tier wins. First-run policy and delivery history determine whether a new alert goes out.",
@@ -61,6 +62,7 @@
   },
 
   "evidence_groups": {"previdian": "cisa-kev", "euvd": "cisa-kev", "enisa-cnw-kev": "cisa-kev", "cisa-ssvc": "cisa-kev"},
+  "repeated_listings": {"previdian": "shadowserver"},
   "escalate_only": true,
   "_escalate_only": "true = a flaw alerts once, and again only if a later rule puts it in a more urgent tier. false = it alerts once per tier.",
 

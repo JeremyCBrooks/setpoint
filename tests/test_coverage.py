@@ -215,6 +215,39 @@ class Coverage(unittest.TestCase):
                 state["seen"].update({sa.alert_key(a): sa.clock().isoformat() for a in alerts})
                 self.assertEqual([a["tier"] for a in alerts], expected)
 
+    def sequence(self, *steps):
+        """Feed (day read, catalog, date it gives) to one memory, where previdian can repeat shadowserver."""
+        self.corroboration()
+        self.policy["repeated_listings"] = {"previdian": "shadowserver"}
+        return self.follow(*((day, listing("Acme", "Widget", source, claim)) for day, source, claim in steps))
+
+    def test_same_day_listing_without_a_time_is_a_copy_whichever_is_read_first_or_how_late(self):
+        reported = NOW.replace(hour=9, minute=30)
+        original, copy = ("shadowserver", reported), ("previdian", reported.replace(hour=0, minute=0, second=0, microsecond=0))
+        self.assertEqual(self.sequence((0, *original), (3, *copy)), [["watch"], []])
+        self.assertEqual(self.sequence((0, *copy), (0, *original)), [["watch"], []])
+        self.assertEqual(self.sequence((0, *original), (0, *copy), (5, "cisa-kev", NOW + timedelta(days=5)))[-1], ["act_now"])
+
+    def test_listing_with_its_own_time_or_day_is_a_second_report(self):
+        reported = NOW.replace(hour=9, minute=30)
+        midnight = reported.replace(hour=0, minute=0, second=0, microsecond=0)
+        for name, claim in (("own time", reported.replace(hour=7)), ("day before", midnight - timedelta(days=1)),
+                            ("undated", None)):
+            with self.subTest(name):
+                self.assertEqual(self.sequence((0, "shadowserver", reported), (0, "previdian", claim)), [["watch"], ["act_now"]])
+
+    def test_repeated_listings_must_map_names_to_names(self):
+        rules = sa.read_object(FIXTURES / "rules.json")
+        with tempfile.TemporaryDirectory() as folder:
+            stack = Path(folder) / "stack.json"
+            stack.write_text(json.dumps({"products": [{"name": "Widget", "match": T("product", "==", "Widget")}]}))
+            for value in (["previdian"], {"previdian": ""}, {"previdian": ["shadowserver"]}, {"previdian": "previdian"}):
+                (Path(folder) / "rules.json").write_text(json.dumps({**rules, "repeated_listings": value}))
+                with self.subTest(value=value), self.assertRaisesRegex(sa.ConfigError, "repeated_listings"):
+                    sa.load_config(stack)
+            (Path(folder) / "rules.json").write_text(json.dumps({**rules, "repeated_listings": {"previdian": "shadowserver"}}))
+            self.assertEqual(sa.load_config(stack)["repeated_listings"], {"previdian": "shadowserver"})
+
     def test_confirming_source_names_ignore_case(self):
         report = self.corroboration()
         self.policy["confirming_sources"] = ["CISA-KEV"]

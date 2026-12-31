@@ -57,6 +57,14 @@
         "minLength": 1
       }
     },
+    "repeated_listings": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string",
+        "minLength": 1
+      },
+      "description": "Maps a catalog to another one it can repeat. A listing that gives a date without a time, on the same UTC day as the other's, counts as the same origin. Any other listing keeps its own origin."
+    },
     "confirming_sources": {
       "type": "array",
       "description": "Catalogs whose listing confirms exploitation without a second origin. Names ignore case. --check warns about a name the configuration does not know.",
