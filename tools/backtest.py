@@ -233,7 +233,8 @@ def replay_records(records, conf, start, end=None):
     latest = {}
     for index, row in enumerate(records):
         key = (row["id"], record_key(row)) if row.get("document_scoped") else None
-        revision = bool(key and row.get("updated") and len(revisions_by_document[key]) > 1)
+        # The oldest available copy still belongs to the original publication.
+        revision = bool(key and row.get("updated") and row["updated"] > min(revisions_by_document[key]))
         recorded = any(sources.get(k,{}).get("replay_from_recorded") for k in row.get("sources",[]))
         for when, observation in observation_events(row, floors, recorded, revision=revision):
             if end is None or when <= end:
@@ -311,11 +312,18 @@ class IncompleteFetch(Exception):
     pass
 
 
+def replay_readers(cfg):
+    """Structured readers plus the primary exploitation catalog. Its listings confirm on the day they appear."""
+    direct = {name: sa.src_cisa for name, opts in cfg.get("sources", {}).items()
+              if isinstance(opts, dict) and opts.get("type") == "cisa"}
+    return {**sa.structured_readers(cfg), **direct}
+
+
 def fetch_sources(conf, overrides, cutoff, quiet=False):
     """Fetch every source with the back test's overrides. Returns (facts, names of sources that failed
     outright, messages from sources that failed in part)."""
     say = (lambda *a: None) if quiet else print
-    readers = sa.structured_readers(conf["cfg"])
+    readers = replay_readers(conf["cfg"])
     facts, failed, partial = [], {}, {}
     settings = {name:sa.reader_options(name,{**conf["cfg"].get("sources", {}).get(name, {}),
                                              **overrides.get(name, {})}) for name in readers}
@@ -375,7 +383,7 @@ def load_or_fetch(conf, bt, cache, cutoff, refresh, legacy=False):
             "overrides": bt.get("source_overrides", {}), "max_age_days": bt.get("max_cache_age_days", 2)}
     if not isinstance(need["overrides"], dict):
         raise sa.ConfigError("source_overrides must be an object")
-    readers = sa.structured_readers(conf["cfg"])
+    readers = replay_readers(conf["cfg"])
     options = conf["cfg"].get("sources", {})
     for name, patch in need["overrides"].items():
         if name not in readers or not isinstance(patch,dict) or "type" in patch:

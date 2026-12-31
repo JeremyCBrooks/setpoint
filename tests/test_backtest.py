@@ -210,6 +210,25 @@ class AdvisoryDates(unittest.TestCase):
         self.assertEqual(bt.lag_days(advised, datetime(2026, 12, 8, 23, 0, tzinfo=timezone.utc)), -2)
 
 
+class DocumentRevisions(unittest.TestCase):
+    """One vendor document read from two monthly files, each with its own revision date."""
+
+    def row(self, updated, score):
+        return {**sa.fact("vendor", "CVE-2026-1", [("Acme", "Widget Server")], "t", published=days_ago(60), cvss=score,
+                          updated=days_ago(updated), link="https://example.test/CVE-2026-1"), "document_scoped": True}
+
+    def replay(self, *rows):
+        return [age(a["when"]) for _, a in bt.replay_records(rows, conf(CRITICAL_NEW), days_ago(365), NOW)]
+
+    def test_oldest_copy_is_dated_by_publication(self):
+        self.assertEqual(self.replay(self.row(30, 9.8), self.row(10, 9.8)), [60])
+
+    def test_score_found_only_in_a_later_copy_is_not_known_earlier(self):
+        rule = {"name": "Critical", "tier": "patch_soon", "when": T("cvss", ">=", 9)}
+        hits = bt.replay_records([self.row(30, 5), self.row(10, 9.8)], conf(rule), days_ago(365), NOW)
+        self.assertEqual([age(a["when"]) for _, a in hits], [10])
+
+
 class CacheReuse(unittest.TestCase):
     """Cached source data may only be reused for a run it actually covers."""
 
@@ -261,6 +280,16 @@ class CacheReuse(unittest.TestCase):
         self.assertEqual((len(facts), failed, partial), (1, ["bad"], []))
         with self.assertRaises(bt.IncompleteFetch):
             bt.check_complete(failed)
+
+    def test_the_direct_cisa_catalog_is_replayed_like_the_other_sources(self):
+        catalog = {"vulnerabilities": [{"cveID": "CVE-2026-1111", "dateAdded": days_ago(5).date().isoformat(),
+                                        "vendorProject": "Acme", "product": "Widget"}]}
+        sources = {"direct": {"type": "cisa", "url": "https://example.test/kev.json"},
+                   "off": {"type": "cisa", "url": "https://example.test/other.json", "enabled": False}}
+        cfg = {"cfg": {"sources": sources}, "products": []}
+        with mock.patch.dict(sa.SOURCES, {}, clear=True), mock.patch.object(sa, "http_json", return_value=catalog):
+            facts, failed, _ = bt.fetch_sources(cfg, {}, days_ago(30), quiet=True)
+        self.assertEqual(([(f["sources"], f["exploited_sources"]) for f in facts], failed), ([(["direct"], ["cisa-kev"])], []))
 
     def test_a_partly_failed_source_is_kept_and_named(self):
         def flaky(*a, **k):
