@@ -873,7 +873,6 @@ class MicrosoftSource(unittest.TestCase):
         self.assertEqual(self.judge(state, [listing]), [])
         rows = sa.msrc_facts(self.document(advisory), days_ago(14))
         self.assertEqual(self.judge(state, rows), [(cve, ["Windows"])])
-        self.assertNotIn("ADV260099", state["evidence"])
         self.assertEqual(self.judge(state, rows), [])
 
     def test_later_revision_of_the_cve_entry_keeps_products_from_the_advisory(self):
@@ -887,6 +886,80 @@ class MicrosoftSource(unittest.TestCase):
                          ["Samba flaw, revised", f"Signing nonce reuse ({cve})"])
         listing = sa.fact("catalog", cve, [("Samba", "Samba")], exploited_sources=["kev"], exploited_at=NOW)
         self.assertEqual(self.judge(state, [listing]), [(cve, ["Windows"])])
+
+    CRITICAL = {"name": "critical", "tier": "patch_soon", "when": T("cvss", ">=", 9)}
+    NEWLY_EXPLOITED = {"name": "exploited", "tier": "act_now", "when": T("exploited_first_at", "within_days", 14)}
+    CVE = "CVE-2026-5001"
+
+    def policy(self, *ignores):
+        windows = {"name": "Windows", "match": T("product", "matches", "^windows")}
+        web = {"name": "IIS", "match": {"all": [T("product", "matches", "^windows"), T("title", "matches", "HTTP[.]sys")]}}
+        kernel = {"name": "Linux kernel", "match": T("vendor", "==", "Linux")}
+        return {**conf([self.NEWLY_EXPLOITED, self.CRITICAL], [windows, web, kernel], ignores=ignores), "cfg": {}}
+
+    def advisory(self, title, score=9.8, exploited=False, age=0, product="win"):
+        entry = {**self.entry("ADV260099", title, product, age), "CVSSScoreSets": [{"BaseScore": score}]}
+        if exploited:
+            entry["Threats"] = [{"Type": 1, "Description": {"Value": "Publicly Disclosed:No;Exploited:Yes"}}]
+        return sa.msrc_facts(self.document(entry), days_ago(900))
+
+    def sent(self, state, rows, cfg=None):
+        alerts = sa.judge(cfg or self.policy(), state, rows, NOW, False)[1]
+        state["seen"].update({sa.alert_key(a): NOW.isoformat() for a in alerts})
+        return [(a["tier"], a["id"], a["stack"]) for a in alerts]
+
+    def fresh(self):
+        return {"seen": {}, "pending": {}, "flaws": {}, "listings": {}}
+
+    def test_critical_advisory_alerts_although_its_cve_was_already_sent_for_another_product(self):
+        state = self.fresh()
+        kernel = sa.fact("catalog", self.CVE, [("Linux", "Kernel")], exploited_sources=["kev"], exploited_at=days_ago(1))
+        self.assertEqual(self.sent(state, [kernel]), [("act_now", self.CVE, ["Linux kernel"])])
+        self.assertEqual(self.sent(state, self.advisory(f"SMB flaw ({self.CVE})")),
+                         [("patch_soon", "ADV260099", ["Windows"])])
+
+    def test_advisory_leaves_a_stored_link_that_filed_it_under_the_cve(self):
+        state = self.fresh()
+        state.update(aliases={"ADV260099": self.CVE}, seen={f"act_now|{self.CVE}": NOW.isoformat()})
+        self.assertEqual(self.sent(state, self.advisory(f"SMB flaw ({self.CVE})")),
+                         [("patch_soon", "ADV260099", ["Windows"])])
+
+    def test_exploited_advisory_keeps_its_own_date_when_its_cve_was_listed_long_ago(self):
+        state = self.fresh()
+        listed = sa.fact("catalog", self.CVE, [("Samba", "Samba")], exploited_sources=["kev"], exploited_at=days_ago(20))
+        self.assertEqual(self.sent(state, [listed]), [])
+        self.assertIn(("act_now", "ADV260099", ["Windows"]),
+                      self.sent(state, self.advisory(f"SMB flaw ({self.CVE})", 7.8, exploited=True)))
+
+    def test_advisory_exploited_long_ago_is_not_announced_as_new_through_its_cve(self):
+        state = self.fresh()
+        own = sa.msrc_facts(self.document(self.entry(self.CVE, "SMB flaw", "win")), days_ago(14))
+        self.assertEqual(self.sent(state, own), [])
+        self.assertEqual(self.sent(state, self.advisory(f"SMB guidance ({self.CVE})", 6.5, exploited=True, age=300)), [])
+
+    def test_product_recognised_by_title_is_found_in_an_advisory_about_a_known_cve(self):
+        state = self.fresh()
+        own = sa.msrc_facts(self.document(self.entry(self.CVE, "Stream reset flaw", "win")), days_ago(14))
+        self.sent(state, own)
+        self.assertEqual(self.sent(state, self.advisory(f"HTTP.sys request smuggling ({self.CVE})")),
+                         [("patch_soon", "ADV260099", ["Windows", "IIS"])])
+
+    def test_ignore_entry_covers_only_the_identifier_it_names(self):
+        ignoring = lambda vid: self.policy({"name": "accepted", "when": T("id", "in", [vid])})
+        rows = self.advisory(f"SMB flaw ({self.CVE})")
+        self.assertEqual(self.sent(self.fresh(), rows, ignoring("ADV260099")), [])
+        self.assertEqual(self.sent(self.fresh(), rows, ignoring(self.CVE)), [("patch_soon", "ADV260099", ["Windows"])])
+
+    def test_correcting_the_cve_an_advisory_names_withdraws_its_products_from_the_old_one(self):
+        other = "CVE-2026-5002"
+        listing = lambda vid: sa.fact("catalog", vid, [("Samba", "Samba")], exploited_sources=["kev"], exploited_at=NOW)
+        for title, linked in ((f"SMB flaw ({other})", [("act_now", other, ["Windows"])]), ("SMB flaw", [])):
+            with self.subTest(title=title):
+                state = self.fresh()
+                self.sent(state, self.advisory(f"SMB flaw ({self.CVE})", 5))
+                self.sent(state, self.advisory(title, 5))
+                self.assertEqual(self.sent(state, [listing(self.CVE)]), [], "the advisory no longer names this CVE")
+                self.assertEqual(self.sent(state, [listing(other)]), linked)
 
     def test_advisory_naming_no_cve_or_several_keeps_its_own_identifier(self):
         for title in ("Guidance on relayed mail", "Hardening for CVE-2026-5001 and CVE-2026-5002"):

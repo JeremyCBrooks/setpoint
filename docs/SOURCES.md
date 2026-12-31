@@ -95,7 +95,9 @@ in `record_url` for public record links and in both enrichment URL templates.
 - **Catalogs and CVRF.** `replay_from_recorded` delays catalog evidence until its recording
   date in replay. `exploitation_source` names the origin of an exploitation claim.
   `revision_pattern` identifies the CVRF revision reporting exploitation.
-  A CVRF advisory whose title names exactly one CVE is filed under that CVE.
+  A CVRF advisory keeps its own number. If its title names exactly one CVE, its products are
+  also listed under that CVE without a rating or exploitation claim, so the same flaw can alert
+  under both numbers.
 - **EUVD.** `local_record_url` links records without a CVE. When exactly one CVE is present,
   `alias_pattern` can accept trusted IDs and `reference_pattern` can associate a single
   matching advisory permalink.

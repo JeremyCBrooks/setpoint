@@ -398,6 +398,19 @@ def load_config(cfg_path, run=None, *, defer_inventory=False):
     return conf
 
 
+def known_catalogs(conf):
+    """Exploitation catalogs the configuration mentions. A combined feed can still supply others."""
+    cfg, origins = conf["cfg"], conf["evidence_groups"]
+    readers = structured_readers(cfg).keys() | cfg.get("sources", {}).keys()
+    # Labels cover sources too, and the name of a source is not the catalog it reads.
+    names = {*origins, *origins.values(), *(cfg.get("delivery", {}).get("timeline_labels", {}).keys() - readers)}
+    for name in readers:
+        opts = cfg.get("sources", {}).get(name, {})
+        if isinstance(opts, dict):
+            names.add("cisa-kev" if opts.get("type") == "cisa" else reader_options(name, opts).get("exploitation_source"))
+    return {name.casefold() for name in names if isinstance(name, str)}
+
+
 def select_products(conf, state=None, *, applied=False):
     """Settle subscriptions once. Fixed replays never consult live sightings."""
     cfg, run, all_products = conf["cfg"], conf["run"], conf["all_products"]
@@ -437,6 +450,10 @@ def select_products(conf, state=None, *, applied=False):
     warnings += [f"Product {p['name']!r} is defined in your stack file but not switched on "
                 f"({'enabled is false' if not p.get('enabled', True) else 'it is not in the run list'}), so it cannot alert."
                 for p in all_products if p["name"] in stack_names and not p["_on"]]
+    known = known_catalogs(conf)
+    warnings += [f"confirming_sources names {name!r}, which is not a catalog known to this configuration. "
+                 f"If it is misspelt, its listings are treated as unconfirmed."
+                 for name in conf["confirming_sources"] if name.casefold() not in known]
     lookback = cfg.get("lookback_days", 14)
     for r in conf["rules"]:
         longest = max(windows(r["when"]), default=0)
@@ -1079,12 +1096,9 @@ def msrc_records(v, names, cutoff, vendor, opts):
         raise ValueError("missing identifier")
     title = (v.get("Title") or {}).get("Value","")
     link = record_url(opts["record_url"],vid)
-    # An advisory with its own number can be about one CVE. File it there, so that
-    # reports about the CVE reach the products only the advisory lists.
-    cited = {c.upper() for c in CVE_RE.findall(title)} if isinstance(title,str) else set()
-    aliases = []
-    if len(cited) == 1 and not CVE_RE.fullmatch(vid):
-        aliases, vid = [vid], cited.pop()
+    numbered = not CVE_RE.fullmatch(vid)
+    cited = {c.upper() for c in CVE_RE.findall(title)} if numbered and isinstance(title,str) else set()
+    names_cve = cited.pop() if len(cited) == 1 else ""
     # Ratings and vectors can differ across products in the same advisory.
     ratings, scores, flags = {}, {}, []
     for threat in v.get("Threats", []):
@@ -1117,11 +1131,17 @@ def msrc_records(v, names, cutoff, vendor, opts):
                    link=link)
         # Two entries can share a CVE. A revision of one must not replace the other.
         row["document_scoped"] = True
-        if aliases:
-            row["aliases"] = aliases
+        if numbered:
+            row["names_cve"] = names_cve
         if pids:
             row["assessment_scoped"] = True
         rows.append(row)
+    if names_cve:
+        # The advisory is judged under its own number. Its products alone also go to the CVE it names,
+        # so that reports about the CVE reach products only the advisory lists.
+        pairs = sorted(set().union(*grouped.values()))
+        rows.append({**fact(opts["_name"], names_cve, pairs, title, published=published, updated=updated, link=link),
+                     "document_scoped": True})
     return rows
 
 
@@ -1644,11 +1664,28 @@ def observe(findings, memory, now, baseline, products=(), *, conf=None, rule_tim
                 when = now      # a listing cannot have begun after the tool saw it
             book[f["id"]] = when.isoformat() if when else None
         track_ratings(f, flaws, now)
-        prepare_finding(f, memory, conf, now, rule_time or now)
+        prepare_finding(f, memory, conf, now, rule_time or now, observed=True)
     return findings
 
 
-def prepare_finding(f, memory, conf, now, rule_time, added=None):
+def track_confirmation(f, memory, conf, now):
+    """Remember when a lead the user was already sent became confirmed.
+
+    The confirming record can be read late and carry an older date, which would hide the change.
+    Only evidence from another catalog counts. Trusting a different catalog in the rules is not news."""
+    rec = memory["flaws"].setdefault(f["id"], {})
+    if f["exploited"] and not f["exploited_confirmed_at"]:
+        rec["lead"] = f["exploited_sources"]
+        return
+    lead = rec.pop("lead", None)
+    if lead is None or not f["exploited"] or set(f["exploited_sources"]) <= set(lead):
+        return
+    queued = any(a["id"] == f["id"] for batch in memory.get("pending", {}).values() for a in batch)
+    if queued or any(f"{tier}|{f['id']}" in memory.get("seen", {}) for tier in conf.get("tiers", {})):
+        rec.setdefault("confirmation_learned_at", now.isoformat())
+
+
+def prepare_finding(f, memory, conf, now, rule_time, added=None, *, observed=False):
     """Restore local dates and grouped origins before any product conditions run."""
     vid = f["id"]
     for catalog in f["exploited_sources"]:
@@ -1662,6 +1699,10 @@ def prepare_finding(f, memory, conf, now, rule_time, added=None):
     if not f["exploited_since"]:
         f["exploited_first_at"] = None
     derive(f)
+    group_origins(f, conf)
+    if observed:
+        track_confirmation(f, memory, conf, now)
+    f["_confirmation_learned"] = parse_dt(memory["flaws"].get(vid, {}).get("confirmation_learned_at"))
     group_origins(f, conf)
     f["rule_time"] = min([rule_time] + [r["_rule_time"] for r in f["records"] if "_rule_time" in r])
     rec = memory["flaws"].get(vid, {})
@@ -1854,15 +1895,18 @@ def group_origins(finding, conf):
     finding["exploited_source_count"] = len(finding["origins"])
     # Confirmed once a trusted catalog lists it or a second origin agrees, whichever came first.
     # A listing without a date is as old as the first one that has a date.
+    confirming = {name.casefold() for name in conf.get("confirming_sources", ())}
     first, dates, trusted = finding["exploited_first_at"], {}, []
     for source in finding["exploited_sources"]:
         when = finding["exploited_since"].get(source) or first
         if when:
             origin = origins.get(source, source)
             dates[origin] = min(when, dates.get(origin, when))
-            if source in conf.get("confirming_sources", ()):
+            if source.casefold() in confirming:
                 trusted.append(when)
-    finding["exploited_confirmed_at"] = min(trusted + sorted(dates.values())[1:2], default=None)
+    confirmed = min(trusted + sorted(dates.values())[1:2], default=None)
+    learned = finding.get("_confirmation_learned")
+    finding["exploited_confirmed_at"] = max(confirmed, learned) if confirmed and learned else confirmed
 
 
 def assess(finding, conf):

@@ -44,7 +44,7 @@
       "exploited_source_count": "number of distinct origins after grouping related catalogs with evidence_groups",
       "exploited_at": "date of the latest exploitation evidence (some catalogs refresh this daily for old flaws)",
       "exploited_first_at": "earliest date a catalog is known to have listed it as exploited",
-      "exploited_confirmed_at": "when exploitation was confirmed: the earliest listing by a catalog in confirming_sources, or the first listing by a second origin. Missing while one unlisted origin stands alone",
+      "exploited_confirmed_at": "when exploitation was confirmed: the earliest listing by a catalog in confirming_sources, or the first listing by a second origin. For a flaw already sent on one origin, never earlier than when the tool learned of the confirmation. Missing while one unlisted origin stands alone",
       "exploited_first_sources": "catalogs with the earliest known exploitation listing, before later corroboration",
       "exploited_listed_at": "latest known listing start across catalogs. Baselines use claimed dates when available. Additions to a tracked complete catalog use local observation time. A partial listing added to a record read before uses local observation time. One in a record read for the first time keeps its claimed date",
       "cvss_changed_at": "when the tool saw the score of a flaw it already knew appear or change; empty for a flaw seen for the first time",
@@ -60,7 +60,7 @@
     "why": "Text shown in the alert. {field} is replaced with that fact's value."
   },
 
-  "evidence_groups": {"previdian": "cisa-kev", "euvd": "cisa-kev", "cisa-ssvc": "cisa-kev"},
+  "evidence_groups": {"previdian": "cisa-kev", "euvd": "cisa-kev", "enisa-cnw-kev": "cisa-kev", "cisa-ssvc": "cisa-kev"},
   "escalate_only": true,
   "_escalate_only": "true = a flaw alerts once, and again only if a later rule puts it in a more urgent tier. false = it alerts once per tier.",
 

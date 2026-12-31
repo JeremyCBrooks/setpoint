@@ -144,22 +144,81 @@ class Coverage(unittest.TestCase):
         def report(source, day):
             with sa.clock_set(NOW + timedelta(days=day)):
                 row = listing("Acme", "Widget", source, sa.clock())
-                alerts = sa.judge(cfg, state, [row], sa.clock(), False)[1]
+                findings, alerts = sa.judge(cfg, state, [row], sa.clock(), False)
                 state["seen"].update({sa.alert_key(a): sa.clock().isoformat() for a in alerts})
+                confirmed = findings[VID]["exploited_confirmed_at"]
+                self.confirmed_on = confirmed and (confirmed - NOW).days
                 return [a["tier"] for a in alerts]
+        self.policy = cfg
         return report
 
     def test_single_catalog_is_a_lead_until_a_trusted_catalog_lists_it_even_much_later(self):
         report = self.corroboration()
         self.assertEqual(report("previdian", 0), ["watch"])
         self.assertEqual(report("euvd", 1), [], "a related catalog is not a second opinion")
+        self.assertIsNone(self.confirmed_on)
         self.assertEqual(report("cisa-kev", 40), ["act_now"])
+        self.assertEqual(self.confirmed_on, 40)
         self.assertEqual(report("shadowserver", 90), [], "further listings of a confirmed flaw are not news")
+        self.assertEqual(self.confirmed_on, 40)
 
     def test_second_independent_catalog_confirms_a_lead(self):
         report = self.corroboration()
         self.assertEqual(report("previdian", 0), ["watch"])
         self.assertEqual(report("shadowserver", 40), ["act_now"])
+        self.assertEqual(self.confirmed_on, 40)
+
+    def assessed(self, stamp):
+        """A record read for the first time, whose assessment carries an older date."""
+        return sa.fact("cve_records", VID, [("Acme", "Widget")], exploited_sources=["cisa-ssvc"], exploited_at=stamp)
+
+    def follow(self, *steps):
+        """Feed (day, row) pairs to one memory. Returns the tiers sent on each day."""
+        state, sent = memory(), []
+        for day, row in steps:
+            with sa.clock_set(NOW + timedelta(days=day)):
+                alerts = sa.judge(self.policy, state, [row], sa.clock(), False)[1]
+                state["seen"].update({sa.alert_key(a): sa.clock().isoformat() for a in alerts})
+                sent.append([a["tier"] for a in alerts])
+        return sent
+
+    def test_confirmation_read_late_with_an_old_date_still_escalates_a_lead_that_was_sent(self):
+        self.corroboration()
+        self.policy["confirming_sources"] = ["cisa-kev", "cisa-ssvc"]
+        lead, old = listing("Acme", "Widget", "shadowserver"), self.assessed(days_ago(20))
+        self.assertEqual(self.follow((0, lead), (3, old), (4, listing("Acme", "Widget", "cisa-kev"))),
+                         [["watch"], ["act_now"], []])
+
+    def test_late_confirmation_escalates_a_lead_still_waiting_for_delivery(self):
+        self.corroboration()
+        self.policy["confirming_sources"] = ["cisa-ssvc"]
+        state = memory()
+        lead = sa.judge(self.policy, state, [listing("Acme", "Widget", "shadowserver")], NOW, False)[1]
+        state["pending"] = {"teams": lead}
+        with sa.clock_set(NOW + timedelta(days=3)):
+            alerts = sa.judge(self.policy, state, [self.assessed(days_ago(20))], sa.clock(), False)[1]
+        self.assertEqual([a["tier"] for a in alerts], ["act_now"])
+
+    def test_old_confirmation_of_a_flaw_never_sent_is_not_news(self):
+        self.corroboration()
+        self.policy["confirming_sources"] = ["cisa-kev", "cisa-ssvc"]
+        lead = listing("Acme", "Widget", "shadowserver", days_ago(400))
+        self.assertEqual(self.follow((0, sa.fact("other", VID, [])), (0, lead), (3, self.assessed(days_ago(300))))[-1], [])
+
+    def test_trusting_another_catalog_does_not_date_old_leads_today(self):
+        self.corroboration()
+        state = memory()
+        for day, trusted, expected in ((0, ["cisa-kev"], ["watch"]), (60, ["cisa-kev", "shadowserver"], [])):
+            self.policy["confirming_sources"] = trusted
+            with self.subTest(day=day), sa.clock_set(NOW + timedelta(days=day)):
+                alerts = sa.judge(self.policy, state, [listing("Acme", "Widget", "shadowserver")], sa.clock(), False)[1]
+                state["seen"].update({sa.alert_key(a): sa.clock().isoformat() for a in alerts})
+                self.assertEqual([a["tier"] for a in alerts], expected)
+
+    def test_confirming_source_names_ignore_case(self):
+        report = self.corroboration()
+        self.policy["confirming_sources"] = ["CISA-KEV"]
+        self.assertEqual(report("cisa-kev", 0), ["act_now"])
 
     def test_trusted_catalog_confirms_alone(self):
         self.assertEqual(self.corroboration()("cisa-kev", 0), ["act_now"])
@@ -172,7 +231,23 @@ class Coverage(unittest.TestCase):
     def test_undated_listing_counts_from_the_first_known_date(self):
         rows = [listing("Acme", "Widget", "previdian"), listing("Acme", "Widget", "shadowserver", None)]
         cfg = conf([{"name": "confirmed", "tier": "act_now", "when": T("exploited_confirmed_at", "within_days", 14)}])
-        self.assertEqual([a["tier"] for a in sa.apply_rules(sa.combine(rows), cfg)], ["act_now"])
+        findings = sa.combine(rows)
+        self.assertEqual([a["tier"] for a in sa.apply_rules(findings, cfg)], ["act_now"])
+        self.assertEqual(findings[VID]["exploited_confirmed_at"], NOW)
+
+    def test_check_names_confirming_sources_that_nothing_is_known_to_supply(self):
+        rules = sa.read_object(FIXTURES / "rules.json")
+        with tempfile.TemporaryDirectory() as folder:
+            stack = Path(folder) / "stack.json"
+            stack.write_text(json.dumps({"products": [{"name": "Widget", "match": T("product", "==", "Widget")}],
+                                         "sources": {"direct": {"type": "cisa", "url": "https://example.test/kev.json"}},
+                                         "delivery": {"timeline_labels": {"direct": "CISA"}}}))
+            (Path(folder) / "rules.json").write_text(json.dumps(
+                {**rules, "confirming_sources": ["cisa_kev", "CISA-KEV", "previdian", "direct"]}))
+            warned = [w for w in sa.load_config(stack)["warnings"] if "confirming_sources" in w]
+        self.assertEqual(len(warned), 2, warned)
+        self.assertIn("'cisa_kev'", warned[0])
+        self.assertIn("'direct'", warned[1], "a source is not the catalog it reads")
 
     def test_confirming_sources_must_be_a_list_of_names(self):
         rules = sa.read_object(FIXTURES / "rules.json")

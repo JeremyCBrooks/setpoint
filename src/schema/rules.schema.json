@@ -51,6 +51,7 @@
     },
     "evidence_groups": {
       "type": "object",
+      "description": "Maps a catalog to the origin it repeats. Catalogs with the same origin count once.",
       "additionalProperties": {
         "type": "string",
         "minLength": 1
@@ -58,6 +59,7 @@
     },
     "confirming_sources": {
       "type": "array",
+      "description": "Catalogs whose listing confirms exploitation without a second origin. Names ignore case. --check warns about a name the configuration does not know.",
       "items": {
         "type": "string",
         "minLength": 1

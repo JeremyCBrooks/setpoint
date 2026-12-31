@@ -73,6 +73,9 @@ def merge_flaw_history(flaws, alias, vid):
             current.update(cvss=old["cvss"], cvss_changed_at=old.get("cvss_changed_at"))
         elif old["cvss"] == current["cvss"]:
             current["cvss_changed_at"] = latest_change(current.get("cvss_changed_at"), old.get("cvss_changed_at"))
+    for key in ("lead", "confirmation_learned_at"):
+        if key in old:
+            current.setdefault(key, old[key])
     ratings = current.setdefault("ratings", {})
     for key, scores in old.get("ratings", {}).items():
         known = ratings.setdefault(key, {})
@@ -80,8 +83,26 @@ def merge_flaw_history(flaws, alias, vid):
             known[score] = latest_change(known.get(score), changed)
 
 
+def withdraw_renamed(state, facts):
+    """When an advisory stops naming a CVE, withdraw the products it had filed under that CVE.
+    An advisory read under its own number is never an alias of the CVE."""
+    withdrawn = {}
+    for row in facts:
+        if "names_cve" not in row:
+            continue
+        state.get("aliases", {}).pop(row["id"], None)
+        for old in state.get("evidence", {}).get(row["id"], ()):
+            cve = old.get("names_cve")
+            if cve and cve != row["names_cve"] and record_key(old)[::2] == record_key(row)[::2]:
+                withdrawn[cve, record_key(row)] = {
+                    **row, "id": cve, "pairs": [], "names_cve": "", "exploited_sources": [], "exploited_since": {},
+                    "exploited_at": None, "exploited_first_at": None, "retract_document": True}
+    return [*facts, *withdrawn.values()]
+
+
 def reconcile_ids(state, facts):
     """Only a one-to-one vendor-to-CVE association can inherit a previous notification."""
+    facts = withdraw_renamed(state, facts)
     aliases = issue_identity.official_aliases(state, facts)
     for alias, vid in aliases.items():
         if not vid:
