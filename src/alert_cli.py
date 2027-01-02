@@ -17,6 +17,7 @@ Local checks (no network, messages or state changes)
   --health       Check the last run, inventory freshness, source failures and delivery queues.
                  A nonzero exit means the service needs attention.
   --held         List alerts held back, such as those for other versions than yours, with the proof.
+  --skipped      List products from vendors you watch that nothing matches, so you can decide on them.
   --help         Show this guide.
 
 Live previews (read all enabled sources, send nothing and save nothing)
@@ -37,10 +38,10 @@ Examples
   uv run src/setpoint.py config/production.json --check
   uv run src/setpoint.py --explain CVE-2026-12345
 
-See README.md for setup, docs/INVENTORY.md for Farpoint, docs/SOURCES.md for readers,
+See README.md for setup, docs/INVENTORY.md for Farpoint and skipped products, docs/SOURCES.md for readers,
 docs/VERSIONS.md for installed versions,
 src/schema/ for settings and docs/BACKTESTING.md for historical replay."""
-OPTIONS = {"--watch", "--health", "--dry-run", "--check", "--held", "--explain", "--test", "--help"}
+OPTIONS = {"--watch", "--health", "--dry-run", "--check", "--held", "--skipped", "--explain", "--test", "--help"}
 
 
 def parse_args(argv):

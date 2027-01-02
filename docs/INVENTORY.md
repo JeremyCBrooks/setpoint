@@ -108,3 +108,36 @@ Run `uv run python -m unittest tests.test_inventory`. The scenarios use temporar
 synthetic Farpoint rows, a controlled clock, local RSS responses and intercepted webhook
 posts. They cover adding a product after publication, outages, failed delivery, duplicate
 suppression, escalation and health. No real channel or inventory is needed.
+
+## Check what your products leave out
+
+A product entry matches names. If it is too narrow, flaws under another name pass without an alert.
+`uv run src/setpoint.py --skipped` lists such names from stored evidence, without network access or changes:
+
+- names the shared catalog's entry includes but your own entry of the same name leaves out
+- products of vendors you watch with a flaw first exploited in the last `skipped_names.days` (365 by default),
+  when nothing you watch matched that flaw
+
+Releases and spellings of a product count as one name. Flaws without an exploitation date are left out.
+
+Decide once for each name. To watch it, add its product to `run` or widen your own entry. If you do not run it,
+add an answer to your settings:
+
+```json
+"skipped_names": {
+  "not_used": [
+    {
+      "name": "Acme mail products",
+      "reason": "We do not run them.",
+      "when": {"all": [
+        {"field": "vendor", "op": "matches", "value": "^acme"},
+        {"field": "product", "op": "matches", "value": "\\bmail\\b"}
+      ]}
+    }
+  ]
+}
+```
+
+`when` uses the same conditions as products, on `vendor` and `product` only. Keep it as narrow as the thing you
+ruled out: an answer for a whole vendor would also hide its future products. An answer only shortens this report.
+It never stops an alert.

@@ -49,6 +49,7 @@ from evidence_store import _since, parse_dt, reconcile_ids, remember_evidence, r
 import feed_io
 import source_registry
 import publication_reader
+import skipped_names
 import version_claims
 import version_holds
 from advisory_feed import CVE_RE, READERS as ADVISORY_READERS, advisory_entries
@@ -401,7 +402,7 @@ def load_config(cfg_path, run=None, *, defer_inventory=False):
             "state_path": base / str(cfg.get("state_path") or ".setpoint-state.json"),
             "log_path": base / str(cfg.get("log_path") or "alerts.jsonl"),
             "http_cache": base / cfg["http_cache_path"] if cfg.get("http_cache_path") else None,
-            "all_products": list(catalog.values()), "all_rules": rules.get("rules", []),
+            "all_products": list(catalog.values()), "shared_catalog": {p["name"]: p for p in shipped}, "all_rules": rules.get("rules", []),
             "ignores": [ig for ig in ignores if ig.get("enabled", True)],
             "evidence_groups": origins, "repeated_listings": repeats, "confirming_sources": confirming,
             "version_doubt": doubt,
@@ -549,6 +550,13 @@ def check_settings(cfg):
     number(enrichment.get("refresh_minutes", 1440), "enrichment.refresh_minutes", 1)
     number(enrichment.get("max_per_run", 10), "enrichment.max_per_run", 1, whole=True)
     number(cfg.get("health_minutes", 60), "health_minutes", 1)
+    skipped = cfg.get("skipped_names", {})
+    if not isinstance(skipped, dict):
+        raise ConfigError("skipped_names must be an object")
+    try:
+        skipped_names.validate(skipped, lambda cond, where: validate_condition(cond, where, allow_stack=False))
+    except ValueError as exc:
+        raise ConfigError(str(exc)) from exc
     if "installed_path" in cfg and (not isinstance(cfg["installed_path"], str) or not cfg["installed_path"].strip()):
         raise ConfigError("installed_path needs a file name")
     if "history_retention_days" in cfg:
@@ -2223,6 +2231,55 @@ def version_line(name, version):
     return line
 
 
+def skipped_products(conf, state):
+    """Names from vendors we watch that no watched product matches, for a person to decide on. Two kinds:
+    "narrowed"   our own product entry leaves out a name that the shared catalog's entry includes
+    "exploited"  a recently exploited flaw that names only products we do not watch"""
+    now, watched, settings = clock(), conf["products"], conf["cfg"].get("skipped_names", {})
+    oldest = now - timedelta(days=settings.get("days", skipped_names.DAYS))
+
+    def could_match(product, vendor, label):
+        """By name alone. None when the flaw's own text decides."""
+        verdicts = [label_applies(product[key], vendor, label, lambda: [{"vendor": vendor, "product": label}])
+                    for key in ("match", "possible") if key in product]
+        return any(verdicts) or (None if any(_from_label(product[key], {"vendor": vendor, "product": label}) is None
+                                             for key in ("match", "possible") if key in product) else False)
+    names = {}
+    for vid, rows in state["evidence"].items():
+        for row in rows:
+            for vendor, label in row["pairs"]:
+                if vendor.strip() and label.strip():
+                    names.setdefault((vendor.strip(), label.strip()), set()).add(vid)
+    verdicts = {pair: [could_match(p, *pair) for p in watched] for pair in names}
+    vendors = {vendor.casefold() for (vendor, _), found in verdicts.items() if True in found}
+
+    def answered(vendor, label):
+        # An explicit exclusion on a watched product is an answer as well.
+        return any(evaluate(entry["when"], {"vendor": vendor, "product": label}) for entry in settings.get("not_used", ())) \
+            or any(hit and excluded_label(p, label) for p, hit in zip(watched, verdicts[vendor, label]))
+    rows = []
+    shared = conf["shared_catalog"]
+    changed = [shared[p["name"]] for p in watched if p["name"] in shared
+               and any(p.get(key) != shared[p["name"]].get(key) for key in ("match", "possible"))]
+    for pair, vids in names.items():
+        if not any(found is not False for found in verdicts[pair]) and not answered(*pair):
+            rows += [("narrowed", p["name"], *pair, dict.fromkeys(vids)) for p in changed if could_match(p, *pair)]
+    left_out = {(vendor, label) for _, _, vendor, label, _ in rows}
+    chosen = {p["name"] for p in watched}
+    for vid, saved in state["evidence"].items():
+        if not any(row.get("exploited_sources") for row in saved):
+            continue
+        finding = stored_finding(conf, state, vid, now, now)
+        when = finding and finding["exploited_first_at"]
+        if not when or when < oldest or any(product_evidence(finding, watched)):
+            continue
+        for pair in {(vendor.strip(), label.strip()) for vendor, label in finding["pairs"]} & names.keys() - left_out:
+            if pair[0].casefold() in vendors and not answered(*pair):
+                heading = next((name for name, p in shared.items() if name not in chosen and could_match(p, *pair)), pair[0])
+                rows.append(("exploited", heading, *pair, {vid: when}))
+    return skipped_names.group(rows)
+
+
 def explain(vid, findings, conf, errors=()):
     f = findings.get(vid.upper()) or findings.get(vid)
     if errors:
@@ -2905,6 +2962,17 @@ def main(argv=None, *, on_complete=None):
         except StateError as e:
             print(f"State file problem: {e}")
             return 2
+        return 0
+    if "--skipped" in flags:
+        try:
+            state = load_state(state_path)
+        except StateError as e:
+            print(f"State file problem: {e}")
+            return 2
+        if not state["evidence"]:
+            print("No evidence is stored yet. Run Setpoint first.")
+            return 0
+        skipped_names.show(skipped_products(conf, state), cfg.get("skipped_names", {}).get("days", skipped_names.DAYS))
         return 0
     if "--check" in flags:
         print("Configuration is valid.")

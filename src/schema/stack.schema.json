@@ -1552,6 +1552,28 @@
       "default": "installed.local.json",
       "description": "Private list of the versions you run. See docs/VERSIONS.md. The default file is optional. A file named here is reported when missing."
     },
+    "skipped_names": {
+      "description": "The report on products from watched vendors that nothing matches (--skipped). It never changes what alerts.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "days": {"type": "integer", "minimum": 1, "maximum": 36500, "default": 365, "description": "Report names with a flaw first exploited within this many days."},
+        "not_used": {
+          "type": "array",
+          "description": "Products you do not run. Matching names leave the report. They would still alert if a watched product matched them.",
+          "items": {
+            "type": "object",
+            "required": ["name", "reason", "when"],
+            "additionalProperties": false,
+            "properties": {
+              "name": {"type": "string", "pattern": "\\S"},
+              "reason": {"type": "string", "pattern": "\\S"},
+              "when": {"$ref": "#/$defs/condition", "description": "Uses only vendor and product."}
+            }
+          }
+        }
+      }
+    },
     "version_lookup": {
       "description": "Before an alert about a product with listed versions, ask for affected versions no reader supplied. Only CVE IDs are sent. A failed lookup never holds back an alert.",
       "type": "object",
