@@ -14,6 +14,10 @@ BLOCKS = set("address article aside blockquote dd div dl dt figure figcaption fo
              "header hr li main nav ol p pre section table td th tr ul".split())
 
 
+class EmptyList(ValueError):
+    """A page that could be read but lists nothing."""
+
+
 def validate_date_pattern(opts):
     if "date_pattern" in opts:
         pattern = opts["date_pattern"]
@@ -214,4 +218,4 @@ def html_items(data, opts, article=None, changed_since=None):
     if problems:
         raise ValueError(", ".join(problems))
     if not parser.rows:
-        raise ValueError("HTML listing contains no items matching selectors.item")
+        raise EmptyList("HTML listing contains no items matching selectors.item")

@@ -209,6 +209,9 @@ and evaluates it as usual.
   do not advance it. Bound pagination with `max_pages`.
 - Set `min_records` and `max_age_days` only where publication volume or cadence supports
   those expectations. Partial reads retain usable records and report the gap.
+- A page without items is a failure. For a publisher that starts an empty list every January, set
+  `empty_list` with the last day it may be empty (`until`) and text that proves it is the right
+  page (`contains`). Any text matching `id_pattern` still makes it a failure.
 - The first run and daily reconciliation request full listings where supported. A rolling
   feed can lose history during an outage. The [CVE reader](../config/sources/cve_publications.json)
   queues known pending records, but reconciliation cannot reconstruct missing change batches.

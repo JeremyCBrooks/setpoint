@@ -52,7 +52,7 @@ import publication_reader
 import skipped_names
 import version_claims
 import version_holds
-from advisory_feed import CVE_RE, READERS as ADVISORY_READERS, advisory_entries
+from advisory_feed import CVE_RE, READERS as ADVISORY_READERS, EmptyList, advisory_entries, expected_empty
 
 CONFIGURED_TYPES = (*ADVISORY_READERS, "cisa")
 
@@ -1370,6 +1370,8 @@ def advisory_facts(name, opts, data, cutoff, article=None):
     except ValueError as e:
         if rows:
             raise PartialSourceError(str(e), rows) from e
+        if isinstance(e, EmptyList) and expected_empty(data, opts, observed):
+            return []
         raise
     if future:
         message = f"{future} future-dated advisory record(s)"

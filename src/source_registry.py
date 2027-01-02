@@ -1,4 +1,5 @@
 """Merge named publisher files into the ordinary source and scheduling configuration."""
+from datetime import datetime
 import re
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -105,6 +106,16 @@ def validate(opts):
             raise ValueError("record_pattern contains an unsupported field")
     elif "record_pattern" in opts:
         raise ValueError("record_pattern requires type text")
+    if "empty_list" in opts:
+        rule = opts["empty_list"]
+        try:
+            if rule.keys() != {"until","contains"} or not rule["contains"].strip():
+                raise ValueError
+            # A leap year, so that 02-29 is a date. The form must sort by text.
+            if datetime.strptime("2000-"+rule["until"],"%Y-%m-%d").strftime("%m-%d") != rule["until"]:
+                raise ValueError
+        except (AttributeError, TypeError, ValueError):
+            raise ValueError("empty_list needs 'until' as MM-DD and 'contains' with text from the page") from None
     if "article_ids_pattern" in opts:
         named_pattern(opts,"article_ids_pattern",{"ids"})
         if (opts["type"]!="rss" or opts.get("cve_scope")!="explicit" or not opts.get("article_selector")

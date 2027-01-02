@@ -10,5 +10,6 @@
   "cve_scope": "document",
   "products_from": "cert_eu",
   "id_pattern": "ZDI-\\d{2}-\\d+",
+  "empty_list": {"until": "01-31", "contains": "Published Advisories"},
   "https_links": true
 }

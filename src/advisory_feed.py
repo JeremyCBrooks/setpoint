@@ -9,7 +9,7 @@ from email.utils import parsedate_to_datetime
 from html import unescape
 
 from feed_io import https
-from html_feed import Listing, formatted_date, html_items
+from html_feed import EmptyList, Listing, formatted_date, html_items
 from issue_identity import CVE_RE, link_id
 
 
@@ -85,7 +85,7 @@ def rss_items(data, feed=None):
     if invalid:
         raise ValueError(f"{invalid} item(s) with malformed advisory links")
     if not count:
-        raise ValueError("advisory feed contains no items")
+        raise EmptyList("advisory feed contains no items")
 
 
 def at_path(obj, path):
@@ -221,6 +221,16 @@ def indexed_articles(data, feed):
 
 
 READERS = {"rss":rss_items, "html":html_items, "json":json_items, "text":text_items}
+
+
+def expected_empty(data, feed, now):
+    """Some publishers start an empty list every January. Accept one only early in the year, on a page that
+    proves to be the list, and only when none of the publisher's IDs is on it."""
+    rule = feed.get("empty_list")
+    if not rule or now.strftime("%m-%d") > rule["until"]:
+        return False
+    text = data.decode("utf-8-sig") if isinstance(data, bytes) else data
+    return rule["contains"] in text and not ("id_pattern" in feed and re.search(feed["id_pattern"], text, re.I))
 
 
 def item_date(fields):

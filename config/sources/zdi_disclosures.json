@@ -66,6 +66,7 @@
   "category": "research",
   "issue_links": true,
   "id_pattern": "ZDI-\\d{2}-\\d+",
+  "empty_list": {"until": "01-31", "contains": "Published Advisories"},
   "selectors": {
     "item": "tr.advisory-row",
     "title": "td.advisory-title-cell",

@@ -494,6 +494,16 @@
               }
             }
           },
+          "empty_list": {
+            "type": "object",
+            "description": "For a publisher that starts an empty list every January. An empty page is no failure from 1 January through 'until' (MM-DD, UTC) when it has the text in 'contains' and nothing matching id_pattern.",
+            "required": ["until", "contains"],
+            "additionalProperties": false,
+            "properties": {
+              "until": {"type": "string", "pattern": "^(?:0[1-9]|1[0-2])-(?:0[1-9]|[12][0-9]|3[01])$"},
+              "contains": {"type": "string", "pattern": "\\S"}
+            }
+          },
           "https_links": {
             "type": "boolean",
             "default": false
