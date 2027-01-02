@@ -68,6 +68,13 @@
       "url": "https://filestore.fortinet.com/fortiguard/rss/ir.xml"
     }
   ],
+  "_benchmark": "Known answers for the products in stack_path. Dates are the days CISA listed each flaw. expected is the minimum tier by that UTC date. null requires silence, because the product is not watched.",
+  "benchmark": [
+    {"set":"listed", "id":"CVE-2026-60137", "date":"2026-07-21", "expected":"act_now", "product":"WordPress core"},
+    {"set":"listed", "id":"CVE-2026-81963", "date":"2026-09-08", "expected":"act_now", "product":"Windows"},
+    {"set":"listed", "id":"CVE-2026-145693", "date":"2026-12-07", "expected":"act_now", "product":"Exchange Server"},
+    {"set":"not watched", "id":"CVE-2026-104286", "date":"2026-10-01", "expected":null, "product":"FortiMail"}
+  ],
   "relevance_keywords": [
     "\\bwindows\\b",
     "\\bsharepoint\\b",
