@@ -10,6 +10,7 @@ from datetime import datetime, timezone
 from advisory_feed import CVE_RE, feed_date, item_date, rss_items
 from evidence_store import parse_dt
 import feed_io
+import version_claims
 
 
 def labels(tree):
@@ -33,6 +34,61 @@ def labels(tree):
     return result
 
 
+def version_texts(tree):
+    """{product ID: the version or range its branch names}. An installed product keeps its software's version."""
+    result = {}
+    def visit(branch, product="", text=""):
+        if branch["category"] in ("product_name", "product_family", "product"):
+            product = branch["name"]
+        if branch["category"] in ("product_version", "product_version_range", "service_pack", "patch_level"):
+            text = branch.get("name")
+            text = text if isinstance(text, str) else ""
+        if "product" in branch and text:
+            # Some publishers repeat the product: "FortiOS/>=7.6.0|<=7.6.7"
+            result[branch["product"]["product_id"]] = text.removeprefix(f"{product}/").strip()
+        for child in branch.get("branches", []):
+            visit(child, product, text)
+    for branch in tree.get("branches", []):
+        visit(branch)
+    for relation in tree.get("relationships", []):
+        if relation.get("category") == "installed_on" and relation.get("product_reference") in result:
+            result[relation["full_product_name"]["product_id"]] = result[relation["product_reference"]]
+    return result
+
+
+def claims_by_product(status, products, texts):
+    """Affected and unaffected versions per product. An affected product without a version stays unreadable,
+    and so does one under investigation: the vendor has not cleared it yet."""
+    products = {ref: pair for ref, pair in products.items() if all(isinstance(name, str) for name in pair)}
+    names = {product: (vendor, product) for vendor, product in products.values()}
+    found = {}
+    for field, side in (("known_affected", 0), ("first_affected", 0), ("last_affected", 0), ("under_investigation", 0),
+                        ("known_not_affected", 1), ("fixed", 1), ("first_fixed", 1)):
+        refs = status.get(field)
+        for ref in refs if isinstance(refs, list) else ():
+            if not isinstance(ref, str) or not ref:
+                continue
+            pairs, text = [products.get(ref)], texts.get(ref, "")
+            if not pairs[0]:
+                # A version can appear only as "FortiOS-7.6.8", outside the product tree.
+                name, _, text = ref.rpartition("-")
+                # An affected product that cannot be placed could be any of them.
+                pairs = [names[name]] if name in names else [] if side else list(names.values())
+                text = text if name in names else ""
+            for pair in pairs:
+                if text or not side:
+                    found.setdefault(pair, ([], []))[side].append("" if field == "under_investigation" else text)
+                if field in ("first_affected", "last_affected"):
+                    found[pair][side].append("")      # the versions between the two are affected as well
+    return {pair: version_claims.from_expressions(*pair, *sides) for pair, sides in found.items()}
+
+
+def doubts(name, key, link, claims, fact):
+    """A row for products this document leaves in doubt without matching them. It carries versions and nothing else."""
+    made = [c for group in claims.values() for c in group if version_claims.UNREADABLE in c[3]]
+    return [{**fact(name, key, [], link=link), "versions_only": True, "version_claims": made}] if made else []
+
+
 def observations(doc, link, name, fact, partial, opts=None):
     tracking = doc["document"]["tracking"]
     published = parse_dt(tracking["initial_release_date"])
@@ -45,6 +101,10 @@ def observations(doc, link, name, fact, partial, opts=None):
     if "vulnerabilities" not in doc and not products:
         return []  # a title-only placeholder states no issue and no product
     facts, invalid = [], 0
+    try:
+        texts = version_texts(doc.get("product_tree", {}))
+    except (TypeError, KeyError, AttributeError):
+        texts = {}      # every affected version is then unreadable, but the flaws are still reported
     for item in doc["vulnerabilities"]:
         try:
             key = item.get("cve")
@@ -57,6 +117,7 @@ def observations(doc, link, name, fact, partial, opts=None):
                 continue
             status = item["product_status"]
             errors_before = invalid
+            claims = claims_by_product(status, products, texts)
             affected, unconfirmed = set(), set()
             other_statuses = ("under_investigation", "known_not_affected", "fixed", "first_fixed")
             for field in ("known_affected", "first_affected", "last_affected", *other_statuses):
@@ -76,6 +137,7 @@ def observations(doc, link, name, fact, partial, opts=None):
                 # negative statement into a product match via the headline.
                 row = fact(name,key,[],published=published,updated=updated,link=link)
                 facts.append({**row, "retract_document": True})
+                facts += doubts(name, key, link, claims, fact)
                 continue
             invalid += len(affected-products.keys())
             ratings = {}
@@ -96,6 +158,10 @@ def observations(doc, link, name, fact, partial, opts=None):
                     facts.append(fact(name,key,[products[pid]],item.get("title") or doc["document"].get("title",""),
                                       published=published,updated=updated,cvss=score.get("baseScore"),
                                       severity=score.get("baseSeverity"),vector=score.get("vectorString",""),link=link))
+                    made = claims.pop(pair, None)      # once per product is enough
+                    if made:
+                        facts[-1]["version_claims"] = made
+            facts += doubts(name, key, link, claims, fact)
         except (ValueError,TypeError,KeyError,AttributeError):
             invalid += 1
     for row in facts:

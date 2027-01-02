@@ -51,7 +51,7 @@ A valid configuration can still report incomplete inventory or inactive delivery
 
 Setpoint uses the newest valid `fingerprints[].last_seen` for each direct `tech[].name`.
 Address-only rows count. It ignores `archived.tech`, service details, versions and Farpoint
-findings. The map never infers a subscription from a partial name, vendor or CPE.
+findings. [Installed versions](VERSIONS.md) come from a separate private list. The map never infers a subscription from a partial name, vendor or CPE.
 The counts for direct names are distinct per technology. Archived entries and invalid
 rows are counted separately. Missing, invalid and future dates are rejected. A malformed
 entry does not discard valid neighbors. Duplicate keys invalidate the affected object.

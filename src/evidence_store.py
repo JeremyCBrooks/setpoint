@@ -119,6 +119,12 @@ def reconcile_ids(state, facts):
         unresolved = state.get("unresolved", {})
         if alias in unresolved:
             unresolved.setdefault(vid, unresolved.pop(alias))
+        held = state.get("held", {})
+        for product, entry in held.pop(alias, {}).items():
+            known = held.setdefault(vid, {}).get(product)
+            # Nothing may displace an alert that is still held back.
+            if not known or known.get("ended") and not entry.get("ended"):
+                held[vid][product] = entry
         for book in state.get("listings", {}).values():
             if alias in book:
                 book.setdefault(vid, book.pop(alias))
@@ -193,10 +199,14 @@ def remember_evidence(state, facts, now, source_options, explicit=False):
                     del groups[key]
         if not groups:
             continue
+        # Affected versions alone are kept, but they are no news about the issue.
+        silent = all(row.get("versions_only") for key, rows in groups.items()
+                     for row in [*rows, *previous.get(key, ())])
         # Revisions replace snapshots even before a product is watched. Keep the issue's
         # own clock, seeding it from any older snapshots still available on disk.
-        if vid not in first:
-            dates = [r["observed_at"] for rows in previous.values() for r in rows if r.get("observed_at")]
+        if vid not in first and not silent:
+            dates = [r["observed_at"] for rows in previous.values() for r in rows
+                     if r.get("observed_at") and not r.get("versions_only")]
             dates.extend(r.get("observed_at") or now for rows in groups.values() for r in rows)
             first[vid] = min(dates).isoformat()
         incoming_counts = {key: len(rows) for key, rows in groups.items()}
@@ -205,12 +215,11 @@ def remember_evidence(state, facts, now, source_options, explicit=False):
             incomplete = any(r.get("_partial") for r in rows)
             for row in rows:
                 row.pop("_partial", None)
-                if old and not row.get("retract_document") and not any(v and p for v, p in row["pairs"]):
+                if old and not row.get("retract_document") and not row.get("versions_only") and not any(v and p for v, p in row["pairs"]):
                     row["pairs"] = list(dict.fromkeys(pair for prior in old for pair in prior["pairs"]))
                 # Identical responses do not reset the first observation of this revision.
                 comparable = {k: v for k, v in row.items() if k not in ("observed_at", *TRANSIENT)}
-                previous_date = next((prior.get("observed_at") for prior in old
-                                      if {k: v for k, v in prior.items() if k != "observed_at"} == comparable), None)
+                previous_date = next((prior.get("observed_at") for prior in old if unchanged(prior, comparable)), None)
                 row["observed_at"] = row.get("observed_at") or previous_date or now
             if incomplete:
                 # A missing page cannot retract other bulletins. An identified
@@ -233,10 +242,19 @@ def remember_evidence(state, facts, now, source_options, explicit=False):
                 if row.get("retract_document") or expired_score(row, now, source_options):
                     continue
                 history[vid].append(saved)
-                if usable_evidence(row, now, source_options, explicit):
+                if not silent and usable_evidence(row, now, source_options, explicit):
                     yield row
         if not history[vid]:
             del history[vid]
+
+
+def unchanged(prior, comparable):
+    """Whether a source repeats what it said. Evidence saved before affected versions were kept has none,
+    and reading them for the first time is not a revision."""
+    same = {k: v for k, v in prior.items() if k != "observed_at"}
+    if "version_claims" not in same:
+        comparable = {k: v for k, v in comparable.items() if k != "version_claims"}
+    return same == comparable
 
 
 def expired_score(row, now, source_options):

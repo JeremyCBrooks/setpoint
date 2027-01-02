@@ -91,6 +91,14 @@
           },
           "description": "Skip explicitly excluded product or version labels. Other labels can still match."
         },
+        "support_ends": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string",
+            "format": "date"
+          },
+          "description": "Last day of vendor support per release branch, such as 8.3. A version past it, or without a date, is not cleared just because a publisher leaves it out."
+        },
         "installed_versions": {
           "type": "array",
           "minItems": 1,

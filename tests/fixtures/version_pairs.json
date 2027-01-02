@@ -1,0 +1,768 @@
+{
+ "_help": "Affected entries copied from public CVE records. Expected answers were worked out by reading each range, never by running the comparison.",
+ "cases": [
+  {
+   "id": "CVE-2026-151113",
+   "affected": {
+    "vendor": "PHP Group",
+    "product": "PHP",
+    "defaultStatus": "unaffected",
+    "versions": [
+     {
+      "status": "affected",
+      "version": "0",
+      "lessThan": "8.2.37",
+      "versionType": "semver"
+     },
+     {
+      "status": "affected",
+      "version": "8.3.0",
+      "lessThan": "8.3.38",
+      "versionType": "semver"
+     },
+     {
+      "status": "affected",
+      "version": "8.4.0",
+      "lessThan": "8.4.29",
+      "versionType": "semver"
+     },
+     {
+      "status": "affected",
+      "version": "8.5.0",
+      "lessThan": "8.5.14",
+      "versionType": "semver"
+     },
+     {
+      "status": "affected",
+      "version": "8.6.0",
+      "lessThan": "8.6.1",
+      "versionType": "semver"
+     }
+    ]
+   },
+   "expect": {
+    "8.2.36": "affected",
+    "8.2.37": "not_affected",
+    "8.3.0": "affected",
+    "8.3.37": "affected",
+    "8.3.38": "not_affected",
+    "8.4.28": "affected",
+    "8.4.29": "not_affected",
+    "8.5.13": "affected",
+    "8.5.14": "not_affected",
+    "8.6.0": "affected",
+    "8.6.1": "not_affected",
+    "7.4.33": "affected",
+    "8.3": "unknown",
+    "8.3.6-0ubuntu0.24.04.5": "unknown"
+   }
+  },
+  {
+   "id": "CVE-2026-109619",
+   "affected": {
+    "vendor": "PHP Group",
+    "product": "PHP",
+    "defaultStatus": "unaffected",
+    "versions": [
+     {
+      "status": "affected",
+      "version": "8.2.*",
+      "lessThan": "8.2.35",
+      "versionType": "semver"
+     },
+     {
+      "status": "affected",
+      "version": "8.3.*",
+      "lessThan": "8.3.36",
+      "versionType": "semver"
+     },
+     {
+      "status": "affected",
+      "version": "8.4.*",
+      "lessThan": "8.4.27",
+      "versionType": "semver"
+     },
+     {
+      "status": "affected",
+      "version": "8.5.*",
+      "lessThan": "8.5.12",
+      "versionType": "semver"
+     }
+    ]
+   },
+   "expect": {
+    "8.2.34": "affected",
+    "8.2.35": "not_affected",
+    "8.3.35": "affected",
+    "8.3.36": "not_affected",
+    "8.4.26": "affected",
+    "8.4.27": "not_affected",
+    "8.5.11": "affected",
+    "8.5.12": "not_affected",
+    "8.6.0": "not_affected"
+   }
+  },
+  {
+   "id": "CVE-2024-4577",
+   "affected": {
+    "vendor": "PHP Group",
+    "product": "PHP",
+    "defaultStatus": "affected",
+    "versions": [
+     {
+      "lessThan": "8.1.29",
+      "status": "affected",
+      "version": "8.1.*",
+      "versionType": "semver"
+     },
+     {
+      "lessThan": "8.2.20",
+      "status": "affected",
+      "version": "8.2.*",
+      "versionType": "semver"
+     },
+     {
+      "lessThan": "8.3.8",
+      "status": "affected",
+      "version": "8.3.*",
+      "versionType": "semver"
+     }
+    ]
+   },
+   "expect": {
+    "8.1.28": "affected",
+    "8.2.19": "affected",
+    "8.3.7": "affected",
+    "8.3.8": "affected",
+    "8.4.1": "affected"
+   }
+  },
+  {
+   "id": "CVE-2019-11043",
+   "affected": {
+    "vendor": "PHP",
+    "product": "PHP",
+    "versions": [
+     {
+      "lessThan": "7.1.33",
+      "status": "affected",
+      "version": "7.1.x",
+      "versionType": "custom"
+     },
+     {
+      "lessThan": "7.2.24",
+      "status": "affected",
+      "version": "7.2.x",
+      "versionType": "custom"
+     },
+     {
+      "lessThan": "7.3.11",
+      "status": "affected",
+      "version": "7.3.x",
+      "versionType": "custom"
+     }
+    ]
+   },
+   "expect": {
+    "7.1.32": "affected",
+    "7.1.33": "not_affected",
+    "7.2.23": "affected",
+    "7.2.24": "not_affected",
+    "7.3.10": "affected",
+    "7.3.11": "not_affected",
+    "7.4.0": "unknown",
+    "8.3.38": "unknown"
+   }
+  },
+  {
+   "id": "CVE-2026-87902",
+   "affected": {
+    "vendor": "WordPress",
+    "product": "WordPress",
+    "defaultStatus": "unaffected",
+    "versions": [
+     {
+      "version": "0",
+      "status": "affected",
+      "lessThan": "7.1.2",
+      "versionType": "semver"
+     }
+    ]
+   },
+   "expect": {
+    "7.1.1": "affected",
+    "7.1.2": "not_affected",
+    "7.1.3": "not_affected",
+    "6.9.9": "affected",
+    "7.1": "unknown",
+    "7.2": "not_affected"
+   }
+  },
+  {
+   "id": "CVE-2026-63030",
+   "affected": {
+    "vendor": "WordPress",
+    "product": "WordPress",
+    "defaultStatus": "unaffected",
+    "versions": [
+     {
+      "status": "affected",
+      "version": "6.9.0",
+      "lessThan": "6.9.5",
+      "versionType": "semver"
+     },
+     {
+      "status": "affected",
+      "version": "7.0.0",
+      "lessThan": "7.0.2",
+      "versionType": "semver"
+     }
+    ]
+   },
+   "expect": {
+    "6.9.4": "affected",
+    "6.9.5": "not_affected",
+    "7.0.1": "affected",
+    "7.0.2": "not_affected",
+    "6.8.5": "not_affected",
+    "7.1.2": "not_affected",
+    "7.0": "unknown"
+   }
+  },
+  {
+   "id": "CVE-2026-60137",
+   "affected": {
+    "vendor": "WordPress",
+    "product": "WordPress",
+    "defaultStatus": "unaffected",
+    "versions": [
+     {
+      "status": "affected",
+      "version": "6.8.0",
+      "lessThan": "6.8.6",
+      "versionType": "semver"
+     },
+     {
+      "status": "affected",
+      "version": "6.9.0",
+      "lessThan": "6.9.5",
+      "versionType": "semver"
+     },
+     {
+      "status": "affected",
+      "version": "7.0.0",
+      "lessThan": "7.0.2",
+      "versionType": "semver"
+     }
+    ]
+   },
+   "expect": {
+    "6.8.5": "affected",
+    "6.8.6": "not_affected",
+    "6.9.4": "affected",
+    "6.9.5": "not_affected",
+    "7.0.1": "affected",
+    "7.0.2": "not_affected"
+   }
+  },
+  {
+   "id": "CVE-2026-84392",
+   "affected": {
+    "vendor": "Fortinet",
+    "product": "FortiOS",
+    "defaultStatus": "unaffected",
+    "versions": [
+     {
+      "versionType": "semver",
+      "version": "7.4.0",
+      "lessThanOrEqual": "7.4.13",
+      "status": "affected"
+     },
+     {
+      "versionType": "semver",
+      "version": "7.2.0",
+      "lessThanOrEqual": "7.2.14",
+      "status": "affected"
+     },
+     {
+      "versionType": "semver",
+      "version": "7.0.0",
+      "lessThanOrEqual": "7.0.19",
+      "status": "affected"
+     },
+     {
+      "versionType": "semver",
+      "version": "6.4.0",
+      "lessThanOrEqual": "6.4.16",
+      "status": "affected"
+     }
+    ]
+   },
+   "expect": {
+    "7.4.13": "affected",
+    "7.4.14": "not_affected",
+    "7.2.14": "affected",
+    "7.2.15": "not_affected",
+    "7.0.19": "affected",
+    "7.6.5": "not_affected",
+    "6.4.16": "affected"
+   }
+  },
+  {
+   "id": "CVE-2026-59839",
+   "affected": {
+    "vendor": "Fortinet",
+    "product": "FortiOS",
+    "defaultStatus": "unaffected",
+    "versions": [
+     {
+      "versionType": "semver",
+      "version": "7.6.0",
+      "lessThanOrEqual": "7.6.6",
+      "status": "affected"
+     },
+     {
+      "versionType": "semver",
+      "version": "7.4.0",
+      "lessThanOrEqual": "7.4.9",
+      "status": "affected"
+     },
+     {
+      "versionType": "semver",
+      "version": "7.2.0",
+      "lessThan": "7.2.*",
+      "status": "affected"
+     },
+     {
+      "versionType": "semver",
+      "version": "7.0.0",
+      "lessThan": "7.0.*",
+      "status": "affected"
+     },
+     {
+      "versionType": "semver",
+      "version": "6.4.0",
+      "lessThan": "6.4.*",
+      "status": "affected"
+     }
+    ]
+   },
+   "expect": {
+    "7.6.6": "affected",
+    "7.6.7": "not_affected",
+    "7.4.9": "affected",
+    "7.4.10": "not_affected",
+    "7.2.99": "affected",
+    "7.0.5": "affected",
+    "6.4.17": "affected",
+    "8.0.0": "not_affected"
+   }
+  },
+  {
+   "id": "CVE-2026-25815",
+   "affected": {
+    "vendor": "Fortinet",
+    "product": "FortiOS",
+    "defaultStatus": "unknown",
+    "versions": [
+     {
+      "lessThanOrEqual": "7.6.6",
+      "status": "affected",
+      "version": "0",
+      "versionType": "custom"
+     }
+    ]
+   },
+   "expect": {
+    "7.6.6": "affected",
+    "7.6.7": "unknown",
+    "7.4.12": "affected",
+    "8.0.0": "unknown"
+   }
+  },
+  {
+   "id": "CVE-2026-126258",
+   "affected": {
+    "vendor": "Fortinet",
+    "product": "FortiOS",
+    "defaultStatus": "unaffected",
+    "versions": [
+     {
+      "version": "8.0.0",
+      "status": "affected"
+     },
+     {
+      "version": "7.6.7",
+      "status": "affected"
+     }
+    ]
+   },
+   "expect": {
+    "8.0.0": "affected",
+    "8.0.1": "not_affected",
+    "7.6.7": "affected",
+    "7.6.6": "not_affected",
+    "7.6.8": "not_affected",
+    "7.4.9": "not_affected"
+   }
+  },
+  {
+   "id": "CVE-2026-106175",
+   "affected": {
+    "vendor": "Fortinet",
+    "product": "FortiOS",
+    "defaultStatus": "unaffected",
+    "versions": [
+     {
+      "versionType": "semver",
+      "version": "7.6.0",
+      "lessThanOrEqual": "7.6.9",
+      "status": "affected"
+     },
+     {
+      "versionType": "semver",
+      "version": "7.4.0",
+      "lessThan": "7.4.*",
+      "status": "affected"
+     },
+     {
+      "versionType": "semver",
+      "version": "7.2.0",
+      "lessThan": "7.2.*",
+      "status": "affected"
+     }
+    ]
+   },
+   "expect": {
+    "7.6.9": "affected",
+    "7.6.10": "not_affected",
+    "7.4.20": "affected",
+    "7.2.1": "affected",
+    "8.0.2": "not_affected"
+   }
+  },
+  {
+   "id": "CVE-2026-126253",
+   "affected": {
+    "vendor": "Fortinet",
+    "product": "FortiOS",
+    "defaultStatus": "unaffected",
+    "versions": [
+     {
+      "versionType": "semver",
+      "version": "8.0.0",
+      "lessThanOrEqual": "8.0.1",
+      "status": "affected"
+     },
+     {
+      "versionType": "semver",
+      "version": "7.6.0",
+      "lessThanOrEqual": "7.6.7",
+      "status": "affected"
+     },
+     {
+      "versionType": "semver",
+      "version": "7.4.0",
+      "lessThanOrEqual": "7.4.12",
+      "status": "affected"
+     },
+     {
+      "versionType": "semver",
+      "version": "7.2.0",
+      "lessThanOrEqual": "7.2.13",
+      "status": "affected"
+     },
+     {
+      "versionType": "semver",
+      "version": "7.0.1",
+      "lessThanOrEqual": "7.0.19",
+      "status": "affected"
+     }
+    ]
+   },
+   "expect": {
+    "8.0.1": "affected",
+    "8.0.2": "not_affected",
+    "7.6.7": "affected",
+    "7.6.8": "not_affected",
+    "7.0.0": "not_affected",
+    "7.0.1": "affected",
+    "7.0.20": "not_affected"
+   }
+  },
+  {
+   "id": "CVE-2025-67862",
+   "affected": {
+    "vendor": "Fortinet",
+    "product": "FortiOS",
+    "defaultStatus": "unaffected",
+    "versions": [
+     {
+      "versionType": "semver",
+      "version": "7.6.0",
+      "lessThanOrEqual": "7.6.1",
+      "status": "affected"
+     },
+     {
+      "versionType": "semver",
+      "version": "7.4.0",
+      "lessThanOrEqual": "7.4.6",
+      "status": "affected"
+     },
+     {
+      "versionType": "semver",
+      "version": "7.2.0",
+      "lessThanOrEqual": "7.2.10",
+      "status": "affected"
+     },
+     {
+      "versionType": "semver",
+      "version": "7.0.0",
+      "lessThanOrEqual": "7.0.16",
+      "status": "affected"
+     },
+     {
+      "versionType": "semver",
+      "version": "6.4.0",
+      "lessThanOrEqual": "6.4.16",
+      "status": "affected"
+     }
+    ]
+   },
+   "expect": {
+    "7.6.1": "affected",
+    "7.6.2": "not_affected",
+    "7.4.6": "affected",
+    "7.4.7": "not_affected",
+    "7.2.10": "affected",
+    "7.2.11": "not_affected"
+   }
+  },
+  {
+   "id": "CVE-2026-141138",
+   "affected": {
+    "vendor": "F5",
+    "product": "NGINX Open Source",
+    "defaultStatus": "unknown",
+    "versions": [
+     {
+      "lessThan": "1.31.11",
+      "status": "affected",
+      "version": "1.31.0",
+      "versionType": "custom"
+     },
+     {
+      "lessThan": "1.30.9",
+      "status": "affected",
+      "version": "1.30.0",
+      "versionType": "custom"
+     },
+     {
+      "lessThan": "*",
+      "status": "affected",
+      "version": "1.21.4",
+      "versionType": "custom"
+     }
+    ]
+   },
+   "expect": {
+    "1.31.10": "affected",
+    "1.31.11": "affected",
+    "1.30.9": "affected",
+    "1.21.4": "affected",
+    "1.21.3": "unknown"
+   }
+  },
+  {
+   "id": "CVE-2026-3497",
+   "affected": {
+    "vendor": "Ubuntu",
+    "product": "openssh",
+    "defaultStatus": "unaffected",
+    "versions": [
+     {
+      "lessThan": "1:10.0p1-5ubuntu5.1",
+      "status": "affected",
+      "version": "1:10.0p1-5ubuntu5",
+      "versionType": "dpkg"
+     },
+     {
+      "lessThan": "1:9.6p1-3ubuntu13.15",
+      "status": "affected",
+      "version": "1:9.6p1-3ubuntu13",
+      "versionType": "dpkg"
+     },
+     {
+      "lessThan": "1:8.9p1-3ubuntu0.14",
+      "status": "affected",
+      "version": "1:8.9p1-3",
+      "versionType": "dpkg"
+     }
+    ]
+   },
+   "expect": {
+    "9.6": "unknown",
+    "10.6": "unknown"
+   }
+  },
+  {
+   "id": "CVE-2026-123158",
+   "affected": {
+    "vendor": "OpenBSD",
+    "product": "OpenSSH",
+    "defaultStatus": "unaffected",
+    "versions": [
+     {
+      "lessThan": "10.6p2",
+      "status": "affected",
+      "version": "0",
+      "versionType": "custom"
+     }
+    ]
+   },
+   "expect": {
+    "10.5": "unknown",
+    "10.7": "unknown"
+   }
+  },
+  {
+   "id": "CVE-2025-61985",
+   "affected": {
+    "vendor": "OpenBSD",
+    "product": "OpenSSH",
+    "defaultStatus": "unaffected",
+    "versions": [
+     {
+      "lessThan": "10.1",
+      "status": "affected",
+      "version": "0",
+      "versionType": "custom"
+     }
+    ]
+   },
+   "expect": {
+    "10.0": "affected",
+    "10.1": "not_affected",
+    "9.9": "affected"
+   }
+  },
+  {
+   "id": "CVE-2026-142748",
+   "why": "range ends before it starts",
+   "affected": {
+    "vendor": "Microsoft",
+    "product": "Microsoft .NET Framework 3.5",
+    "versions": [
+     {
+      "version": "3.5.0",
+      "lessThan": "2.0.50727.9192",
+      "versionType": "custom",
+      "status": "affected"
+     }
+    ]
+   },
+   "expect": {
+    "3.5.0": "unknown",
+    "4.8.1": "unknown",
+    "2.0.50727.9192": "unknown"
+   }
+  },
+  {
+   "id": "CVE-2026-145705",
+   "why": "no default: only a build past the fix in its own branch is cleared",
+   "affected": {
+    "vendor": "Microsoft",
+    "product": "Windows Server 2019",
+    "versions": [
+     {
+      "version": "10.0.17763.0",
+      "lessThan": "10.0.17763.9623",
+      "versionType": "custom",
+      "status": "affected"
+     }
+    ]
+   },
+   "expect": {
+    "10.0.17763.9622": "affected",
+    "10.0.17763.9623": "not_affected",
+    "10.0.17763.9700": "not_affected",
+    "10.0.20348.1": "unknown",
+    "10.0": "unknown"
+   }
+  },
+  {
+   "id": "CVE-2026-131524",
+   "why": "listed versions with an unknown default can only confirm",
+   "affected": {
+    "vendor": "Cisco",
+    "product": "Cisco Secure Firewall Adaptive Security Appliance (ASA) Software",
+    "defaultStatus": "unknown",
+    "versions": [
+     {
+      "version": "9.16.1",
+      "status": "affected"
+     },
+     {
+      "version": "9.16.1.28",
+      "status": "affected"
+     },
+     {
+      "version": "9.18.2",
+      "status": "affected"
+     }
+    ]
+   },
+   "expect": {
+    "9.16.1": "affected",
+    "9.18.2": "affected",
+    "9.18.3": "unknown",
+    "9.22.1": "unknown"
+   }
+  },
+  {
+   "id": "CVE-2026-146174",
+   "why": "git commits cannot be compared, even beside a numeric range",
+   "affected": {
+    "vendor": "Linux",
+    "product": "Linux",
+    "defaultStatus": "unaffected",
+    "versions": [
+     {
+      "version": "aabb5b833872",
+      "lessThan": "60a2a599c0ee",
+      "status": "affected",
+      "versionType": "git"
+     },
+     {
+      "version": "3.16.83",
+      "lessThan": "3.17",
+      "status": "affected",
+      "versionType": "semver"
+     }
+    ]
+   },
+   "expect": {
+    "3.16.90": "affected",
+    "6.12.1": "unknown"
+   }
+  },
+  {
+   "id": "CVE-2012-1823",
+   "why": "the record names no version",
+   "affected": {
+    "vendor": "n/a",
+    "product": "n/a",
+    "versions": [
+     {
+      "version": "n/a",
+      "status": "affected"
+     }
+    ]
+   },
+   "expect": {
+    "8.3.38": "unknown",
+    "5.3.0": "unknown"
+   }
+  }
+ ]
+}

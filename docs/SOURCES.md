@@ -163,6 +163,9 @@ for local mappings or `products_from` to reuse another reader's direct mapping. 
 Use `includes` for components always present. For version-dependent components, prefer
 explicit evidence from the parent project's notices.
 
+**Affected versions.** `cve_changes`, `github_advisories` and `csaf` readers keep the published ranges for
+[installed version checks](VERSIONS.md). The names `cve_org_versions` and `nvd_versions` are reserved for lookups.
+
 **Ratings and signals.** Keep a rating with its assessed product and issue. A multi-CVE
 headline alone cannot assign a score to every CVE. Rules can test `assessment_source`,
 `assessment_description` and the CVSS v3 ratings `confidentiality_impact`, `integrity_impact`

@@ -126,6 +126,8 @@ uv run src/setpoint.py --check  # local configuration
 | `tools/source_report.py` | Compares publication sources using the replay engine |
 | `reports/` | Back test and comparison output; created by the first report |
 | [README.md](README.md) | Setup, daily operation and troubleshooting |
+| `src/version_claims.py`, `src/installed.py`, `src/version_holds.py` | Affected ranges and comparison; the private list of installed versions; held alerts |
+| [Version guide](docs/VERSIONS.md) | Listing installed versions, holding alerts back |
 | [Source guide](docs/SOURCES.md) | Reader configuration and evidence collection |
 | [Backtesting guide](docs/BACKTESTING.md) | Offline checks, replay and source comparisons |
 

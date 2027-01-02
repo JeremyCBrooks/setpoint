@@ -101,6 +101,27 @@ def validate_recipients(record, where):
             raise ValueError(f"invalid {where}.email_retry")
 
 
+def validate_alert(alert, where):
+    if not isinstance(alert, dict):
+        raise ValueError(f"invalid {where}")
+    validate_recipients(alert, where)
+    for key in ("id", "tier", "title", "link"):
+        if not isinstance(alert.get(key), str) or (key in ("id", "tier") and not alert[key]):
+            raise ValueError(f"invalid {where}.{key}")
+    for key in ("stack", "why"):
+        if not isinstance(alert.get(key), list) or not all(isinstance(x, str) for x in alert[key]):
+            raise ValueError(f"invalid {where}.{key}")
+    if "versions" in alert and (not isinstance(alert["versions"], list)
+                                or not all(isinstance(x, str) for x in alert["versions"])):
+        raise ValueError(f"invalid {where}.versions")
+    if "reopened" in alert and not (isinstance(alert["reopened"], str) and parse_dt(alert["reopened"])):
+        raise ValueError(f"invalid {where}.reopened")
+    if alert.get("date") is not None and not isinstance(alert["date"], str):
+        raise ValueError(f"invalid {where}.date")
+    if "timeline" in alert and not isinstance(alert["timeline"], str):
+        raise ValueError(f"invalid {where}.timeline")
+
+
 def validate_delivery_state(state):
     beat = state.get("heartbeat", {})
     if not isinstance(beat, dict):
@@ -116,17 +137,4 @@ def validate_delivery_state(state):
         if not isinstance(batch, list):
             raise ValueError(f"invalid pending.{channel}")
         for index, alert in enumerate(batch):
-            where = f"pending.{channel}[{index}]"
-            if not isinstance(alert, dict):
-                raise ValueError(f"invalid {where}")
-            validate_recipients(alert, where)
-            for key in ("id", "tier", "title", "link"):
-                if not isinstance(alert.get(key), str) or (key in ("id", "tier") and not alert[key]):
-                    raise ValueError(f"invalid {where}.{key}")
-            for key in ("stack", "why"):
-                if not isinstance(alert.get(key), list) or not all(isinstance(x, str) for x in alert[key]):
-                    raise ValueError(f"invalid {where}.{key}")
-            if alert.get("date") is not None and not isinstance(alert["date"], str):
-                raise ValueError(f"invalid {where}.date")
-            if "timeline" in alert and not isinstance(alert["timeline"], str):
-                raise ValueError(f"invalid {where}.timeline")
+            validate_alert(alert, f"pending.{channel}[{index}]")

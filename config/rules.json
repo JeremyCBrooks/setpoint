@@ -66,14 +66,26 @@
   "escalate_only": true,
   "_escalate_only": "true = a flaw alerts once, and again only if a later rule puts it in a more urgent tier. false = it alerts once per tier.",
 
+  "version_doubt": [
+    "\\b(?:patch|fix|mitigation) (?:bypass|can be bypassed|is incomplete)\\b", "\\bbypass(?:es|ed|ing)? (?:the |a |an )?(?:earlier |previous |original )?(?:patch|fix)\\b",
+    "\\bincomplete (?:patch|fix)\\b", "\\bfully patched\\b",
+    "\\ball (?:known |supported |current )?versions (?:are|remain) (?:affected|vulnerable)\\b"
+  ],
+  "_version_doubt": "Text in any report about the flaw that makes version_status unknown, so no hold applies.",
   "ignore": [
+    {
+      "name": "Installed version is not affected",
+      "enabled": true,
+      "mode": "hold",
+      "when": { "field": "stack.version_status", "op": "==", "value": "not_affected" }
+    },
     {
       "name": "Example: a flaw you have accepted or mitigated another way",
       "enabled": false,
       "when": { "field": "id", "op": "in", "value": ["CVE-0000-00000"] }
     }
   ],
-  "_ignore": "Evidence matching an enabled ignore entry is set aside, whatever the rules say. An entry on a fact of the whole flaw or product (id, stack.name) silences it. An entry on one rating or one bulletin (cvss, assessment_source, advisory_source) removes only that rating or bulletin, and the rules still see the others. Same condition language as rules.",
+  "_ignore": "Evidence matching an enabled ignore entry is set aside, whatever the rules say. An entry on a fact of the whole flaw or product (id, stack.name) silences it. An entry on one rating or one bulletin (cvss, assessment_source, advisory_source) removes only that rating or bulletin, and the rules still see the others. Same condition language as rules. mode hold remembers what it stops and sends it if the hold stops applying. See docs/VERSIONS.md.",
 
   "_tiers": "rank: lower is more urgent. first_run: on the very first run the tool takes a baseline; 'send' announces this tier's existing alerts, 'record' notes them as known without sending. chat_group_size groups same-day CVEs with the same products and rules in chat only. A matching rule with send_on_first_run true sends its tier even during baseline.",
   "tiers": {

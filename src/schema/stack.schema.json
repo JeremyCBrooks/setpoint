@@ -1546,6 +1546,23 @@
       "not": {"pattern": "\\u0000"},
       "description": "Valid folder path on the current operating system for copies of source responses. An alerting run asks a source whether its stored copy changed and downloads only what did. A copy is used for at most a day. Omit to download everything each time."
     },
+    "installed_path": {
+      "type": "string",
+      "minLength": 1,
+      "default": "installed.local.json",
+      "description": "Private list of the versions you run. See docs/VERSIONS.md. The default file is optional. A file named here is reported when missing."
+    },
+    "version_lookup": {
+      "description": "Before an alert about a product with listed versions, ask for affected versions no reader supplied. Only CVE IDs are sent. A failed lookup never holds back an alert.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {"type": "boolean", "default": true},
+        "seconds": {"type": "number", "minimum": 1, "default": 10, "description": "Time for all lookups in one run."},
+        "url": {"type": "string", "pattern": "^https://[^/]+/[^{}]*\\{id\\}[^{}]*$", "default": "https://cveawg.mitre.org/api/cve/{id}"},
+        "nvd_url": {"type": "string", "pattern": "^https://[^/]+/[^{}]*\\{id\\}[^{}]*$", "default": "https://services.nvd.nist.gov/rest/json/cves/2.0?cveId={id}"}
+      }
+    },
     "health_minutes": {
       "type": "number",
       "minimum": 1
@@ -1681,6 +1698,14 @@
             "minLength": 1
           },
           "description": "Skip explicitly excluded product or version labels. Other labels can still match."
+        },
+        "support_ends": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string",
+            "format": "date"
+          },
+          "description": "Last day of vendor support per release branch, such as 8.3. A version past it, or without a date, is not cleared just because a publisher leaves it out."
         },
         "installed_versions": {
           "type": "array",

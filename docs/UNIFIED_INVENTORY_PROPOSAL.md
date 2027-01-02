@@ -181,7 +181,7 @@ Propose a read-only `--impact ISSUE` report using the stored issue, its establis
 3. Within each group, sort by exposure, then user-assigned criticality and a stable local identifier. Default to internet exposed, unknown, internal. Allow an editable ordering in data, including criticality first. For example, an operator can put a critical internal service ahead of an ordinary public service. Preserve every group regardless of order.
 4. Derive exposure from current, scoped evidence. Direct observations apply to the observed service. A trusted link must identify the same deployment before carrying that label across. Require affirmative evidence for internal-only status. Flag contradictory claims for review and keep any credible public sighting prominent. Show evidence, dates and the reason for priority.
 
-Do not build a general version-range matcher or weighted risk engine in the first release. Prefer existing assessments. An external matching tool can later supply scoped results under the same evidence contract. An empty report must say what was checked, which sources failed and what is unknown. Never imply all systems are safe.
+[Installed versions](VERSIONS.md) describes the supported comparison of a manual version list with published ranges. It only holds an alert back on positive proof. Do not extend it into a weighted risk engine. Prefer existing assessments for individual systems. An external matching tool can later supply scoped results under the same evidence contract. An empty report must say what was checked, which sources failed and what is unknown. Never imply all systems are safe.
 
 ### Operation and privacy
 

@@ -511,7 +511,9 @@ def replay_observed(path, conf, *, after=0, memory=None, until=None):
                 if source in context.get("recovery", {}):
                     row["_rule_time"] = sa.parse_dt(context["recovery"][source])
                 inputs.append(row)
-            _, alerts = sa.judge(conf, state, inputs, rule_time, baseline, subscriptions=subscriptions)
+            # Use the versions that were installed then. Today's list says nothing about that day.
+            _, alerts = sa.judge({**conf, "versions": context.get("installed", {})}, state, inputs, rule_time,
+                                 baseline, subscriptions=subscriptions)
             if baseline:
                 alerts = sa.first_run_policy(alerts, conf["tiers"], state, stamp)
         for a in alerts:

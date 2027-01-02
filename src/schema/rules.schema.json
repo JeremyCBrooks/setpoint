@@ -65,6 +65,14 @@
       },
       "description": "Maps a catalog to another one it can repeat. A listing that gives a date without a time, on the same UTC day as the other's, counts as the same origin. Any other listing keeps its own origin."
     },
+    "version_doubt": {
+      "type": "array",
+      "description": "Patterns in a report's title or text that cast doubt on a fix or on the affected versions. A match makes version_status unknown.",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
     "confirming_sources": {
       "type": "array",
       "description": "Catalogs whose listing confirms exploitation without a second origin. Names ignore case. --check warns about a name the configuration does not know.",
@@ -202,6 +210,11 @@
           "type": "boolean",
           "default": true
         },
+        "mode": {
+          "enum": ["ignore", "hold"],
+          "default": "ignore",
+          "description": "ignore: set the evidence aside. hold: also remember the alert it stops, list it with --held and send it if the entry stops applying."
+        },
         "when": {
           "$ref": "#/$defs/condition"
         },
@@ -317,6 +330,7 @@
             "sources",
             "stack.name",
             "stack.tags",
+            "stack.version_status",
             "text",
             "title",
             "updated",

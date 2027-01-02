@@ -1,0 +1,53 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://setpoint.local/schema/installed.schema.json",
+  "title": "Setpoint installed versions",
+  "description": "Private list of the versions you run. See docs/VERSIONS.md. Anything missing, expired or invalid is treated as unknown, and unknown always alerts.",
+  "type": "object",
+  "required": ["products"],
+  "additionalProperties": false,
+  "patternProperties": {"^_": {"description": "Free-form help text."}},
+  "properties": {
+    "$schema": {"type": "string"},
+    "products": {
+      "type": "object",
+      "description": "Keyed by the product name in the catalog or your settings file.",
+      "additionalProperties": {
+        "type": "object",
+        "required": ["labels", "versions", "complete", "checked"],
+        "additionalProperties": false,
+        "properties": {
+          "labels": {
+            "type": "array",
+            "minItems": 1,
+            "items": {"type": "string", "minLength": 1},
+            "description": "Exact product names publishers use for what you run, such as PHP or FortiOS. Case is ignored. Only claims about these names can clear a version."
+          },
+          "versions": {
+            "type": "array",
+            "minItems": 1,
+            "description": "Every version in use anywhere. One missing version can hide an alert that matters.",
+            "items": {
+              "oneOf": [
+                {"type": "string", "minLength": 1},
+                {
+                  "type": "object",
+                  "required": ["version"],
+                  "additionalProperties": false,
+                  "properties": {
+                    "version": {"type": "string", "minLength": 1},
+                    "support_ends": {"type": "string", "format": "date", "description": "Last day of vendor support for this version. Overrides the catalog."}
+                  }
+                }
+              ]
+            }
+          },
+          "complete": {"type": "boolean", "description": "true only when no other version is in use. Anything else means unknown."},
+          "checked": {"type": "string", "format": "date", "description": "The day someone confirmed this list. It never applies to earlier decisions."},
+          "valid_days": {"type": "integer", "minimum": 1, "maximum": 366, "default": 30, "description": "Days the list stays valid after it was checked."},
+          "note": {"type": "string"}
+        }
+      }
+    }
+  }
+}

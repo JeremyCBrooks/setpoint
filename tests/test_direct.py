@@ -67,13 +67,13 @@ class DirectVendors(TestCase):
         doc["document"]["tracking"]["current_release_date"] = NOW.isoformat()
         doc["vulnerabilities"][0]["product_status"] = {"under_investigation":["w"]}
         rows = update(NOW)
-        self.assertEqual(rows,[])
-        self.assertNotIn(A,state["evidence"])
+        self.assertEqual(sa.combine(rows),{},"only doubt about the versions is left, which is no finding")
+        self.assertEqual([row["pairs"] for row in state["evidence"][A]],[[]])
         # A recorded replay needs the withdrawal even though rules must not see it.
         replayed = {"_inputs":[]}
         for saved in state["_inputs"]:
             list(sa.remember_evidence(replayed,[sa.restore_record(saved)],NOW,None))
-        self.assertNotIn(A,replayed["evidence"])
+        self.assertEqual([row["pairs"] for row in replayed["evidence"][A]],[[]])
         sibling = sa.fact("other",A,[("Oracle","PeopleSoft")],cvss=4,published=NOW)
         self.assertEqual(self.alerts(rows+[sibling]),[])
 
@@ -177,7 +177,8 @@ class DirectVendors(TestCase):
         doc["vulnerabilities"][0]["product_status"] = {"known_affected":None,"under_investigation":["p"]}
         with self.assertRaises(sa.PartialSourceError) as caught:
             cr.observations(doc,"https://example.org/one","sample",sa.fact,sa.PartialSourceError)
-        self.assertEqual(caught.exception.facts,[])
+        self.assertEqual([(row["pairs"],row.get("retract_document")) for row in caught.exception.facts],[([],None)])
+        self.assertEqual(sa.combine(caught.exception.facts),{})
 
     def test_family_scoped_scores_and_no_version_duplicates(self):
         d=sample()

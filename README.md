@@ -197,9 +197,10 @@ level changes, and count the omitted entries. A source revision
 can replace an earlier observation. Retries keep the original timeline.
 Grouped chat summaries include a timeline only when all entries share it.
 
-**Check the installed version.** A product family match can include patched systems. Set
-`installed_versions` and a single-capture `version_pattern` on a product to filter explicit
-version labels. Generic labels stay eligible.
+**Check the installed version.** A product match can include systems that are not affected. List the
+versions you run to compare them with the published ranges. See [installed versions](docs/VERSIONS.md).
+For product names that contain a version, `installed_versions` and a single-capture `version_pattern` on
+a product filter explicit labels. Generic labels stay eligible.
 
 ### Silence one issue for one product
 

@@ -10,6 +10,7 @@ This script holds NO alert rules. It only:
 Standard library only.
 """
 import alert_history
+import installed
 import inventory
 import issue_identity
 import project_layout
@@ -48,6 +49,8 @@ from evidence_store import _since, parse_dt, reconcile_ids, remember_evidence, r
 import feed_io
 import source_registry
 import publication_reader
+import version_claims
+import version_holds
 from advisory_feed import CVE_RE, READERS as ADVISORY_READERS, advisory_entries
 
 CONFIGURED_TYPES = (*ADVISORY_READERS, "cisa")
@@ -84,8 +87,9 @@ FIELDS = {"reported_packages", "assessment_source", "confidentiality_impact", "i
           "cvss", "severity", "epss", "exploited", "exploited_sources", "exploited_source_count", "exploited_at", "exploited_first_at", "exploited_listed_at",
           "exploited_confirmed_at", "exploited_first_sources", "in_cisa_kev", "ransomware", "publicly_disclosed", "attack_vector", "privileges_required",
           "cvss_changed_at", "first_seen_at",
-          "user_interaction", "stack.name", "stack.tags"}
+          "user_interaction", "stack.name", "stack.tags", "stack.version_status"}
 LIST_FIELDS = {"reported_packages", "advisory_signals", "exploited_sources", "exploited_first_sources", "sources", "stack.tags"}
+VERSION_LOOKUPS = ("cve_org_versions", "nvd_versions")            # records that carry affected versions and nothing else
 LIST_OPS = {"contains", "matches", "exists"}                      # the operators that make sense on them
 _regex_cache = {}
 
@@ -309,6 +313,10 @@ def load_config(cfg_path, run=None, *, defer_inventory=False):
                         raise ConfigError(f"product {name!r}: version_pattern needs one capture group")
                 except (re.error, TypeError) as e:
                     raise ConfigError(f"product {name!r}: invalid version_pattern: {e}")
+            ends = p.get("support_ends", {})
+            if not isinstance(ends, dict) or not all(version_claims.number(k) and isinstance(v, str)
+                                                     and len(v) == 10 and parse_dt(v) for k, v in ends.items()):
+                raise ConfigError(f"product {name!r}: support_ends must map a release branch to a date")
             inc = p.get("includes", [])
             if not isinstance(inc, list) or not all(isinstance(n, str) for n in inc):
                 raise ConfigError(f"product {name!r}: 'includes' must be a list of product names")
@@ -335,6 +343,8 @@ def load_config(cfg_path, run=None, *, defer_inventory=False):
             raise ConfigError(f"ignore entry {i+1}: enabled must be true or false")
         if "name" in ig and not isinstance(ig["name"], str):
             raise ConfigError(f"ignore entry {i + 1}: name must be text")
+        if ig.get("mode", "ignore") not in ("ignore", "hold"):
+            raise ConfigError(f"ignore entry {i + 1}: mode must be ignore or hold")
         validate_condition(ig["when"], f"ignore entry {ig.get('name') or i + 1!r}", allow_stack=True)
 
     active_rules = []
@@ -381,6 +391,12 @@ def load_config(cfg_path, run=None, *, defer_inventory=False):
     confirming = rules.get("confirming_sources", [])
     if not isinstance(confirming, list) or not all(isinstance(v, str) and v for v in confirming):
         raise ConfigError("confirming_sources must be a list of catalog names")
+    doubt = rules.get("version_doubt", [])
+    try:
+        if not isinstance(doubt, list) or any(not isinstance(p, str) or _rx(p).search("") for p in doubt):
+            raise ConfigError("version_doubt must be a list of patterns that match some text")
+    except re.error as e:
+        raise ConfigError(f"version_doubt has an invalid pattern: {e}")
     conf = {"cfg": cfg, "base": base, "tiers": tiers, "rules": active_rules, "run": run,
             "state_path": base / str(cfg.get("state_path") or ".setpoint-state.json"),
             "log_path": base / str(cfg.get("log_path") or "alerts.jsonl"),
@@ -388,6 +404,7 @@ def load_config(cfg_path, run=None, *, defer_inventory=False):
             "all_products": list(catalog.values()), "all_rules": rules.get("rules", []),
             "ignores": [ig for ig in ignores if ig.get("enabled", True)],
             "evidence_groups": origins, "repeated_listings": repeats, "confirming_sources": confirming,
+            "version_doubt": doubt,
             "escalate_only": rules.get("escalate_only", True)}
     if "inventory" in cfg:
         try:
@@ -532,6 +549,8 @@ def check_settings(cfg):
     number(enrichment.get("refresh_minutes", 1440), "enrichment.refresh_minutes", 1)
     number(enrichment.get("max_per_run", 10), "enrichment.max_per_run", 1, whole=True)
     number(cfg.get("health_minutes", 60), "health_minutes", 1)
+    if "installed_path" in cfg and (not isinstance(cfg["installed_path"], str) or not cfg["installed_path"].strip()):
+        raise ConfigError("installed_path needs a file name")
     if "history_retention_days" in cfg:
         number(cfg["history_retention_days"], "history_retention_days", 1, whole=True)
         if cfg["history_retention_days"] > 36500:
@@ -555,7 +574,13 @@ def check_settings(cfg):
             raise ValueError("invalid structured reader profiles")
     except (OSError, ValueError, KeyError, TypeError) as exc:
         raise ConfigError(f"Cannot load source vocabulary: {exc}") from exc
-    for name in ("cve_org", inventory.ERROR_SOURCE):
+    lookup = version_lookup(cfg)
+    if not isinstance(lookup.get("enabled"), bool):
+        raise ConfigError("version_lookup.enabled must be true or false")
+    number(lookup.get("seconds"), "version_lookup.seconds", 1)
+    for name in ("url", "nvd_url"):
+        check_url_template(lookup.get(name), "version_lookup." + name)
+    for name in ("cve_org", *VERSION_LOOKUPS, inventory.ERROR_SOURCE):
         if name in sources:
             raise ConfigError(f"sources.{name} is reserved. Choose another reader name.")
     for key, opts in sources.items():
@@ -821,6 +846,12 @@ def fact(source, vid, pairs, title="", description="", published=None, updated=N
             "listing_complete": bool(listing_complete),
             "ransomware": bool(ransomware), "publicly_disclosed": bool(publicly_disclosed), "link": link,
             **vector_facts(vector if isinstance(vector, str) else "")}
+
+
+def add_claims(row, claims):
+    """Attach the affected versions a source published. A row without any keeps its earlier form."""
+    if claims:
+        row["version_claims"] = claims
 
 
 # ---------- sources (fact collectors only) ----------
@@ -1173,6 +1204,8 @@ def php_facts(data, cutoff, pair=None, source=None):
                           vector=cvss.get("vector_string") or "", link=a.get("html_url", "")))
         packages = a.get("vulnerabilities") or []
         if isinstance(packages, list):
+            add_claims(facts[-1], version_claims.from_packages(*pair, [
+                (item.get("package"), item.get("vulnerable_version_range")) for item in packages if isinstance(item, dict)]))
             facts[-1]["reported_packages"] = sorted({
                 source + ":" + name for item in packages if isinstance(item, dict)
                 and isinstance(item.get("package"), dict)
@@ -1427,6 +1460,7 @@ def cna_facts(data,opts):
                          link=record_url(opts["record_url"],vid),vector=score.get("vectorString","")))
         if link:
             rows[-1]["issue_link"] = link
+    add_claims(rows[0], version_claims.from_cve(cna.get("affected")))
     if opts.get("ssvc_provider"):
         try:
             assessment = public_data.assessment(data,opts,rows[0],fact)
@@ -1480,6 +1514,64 @@ def enrich(conf, state, timeout):
     return facts, errors
 
 
+def version_lookup(cfg):
+    """Settings for finding affected versions that no reader supplied."""
+    given = cfg.get("version_lookup", {})
+    if not isinstance(given, dict):
+        raise ConfigError("version_lookup must be an object")
+    return {**LOOKUP_DEFAULTS, **given}
+
+
+def look_up_versions(conf, findings, wanted, undecided, timeout, seconds, errors, answered=None):
+    """Ask CVE.org, then NVD, for the affected versions of alerts that are about to go out.
+
+    Only the CVE ID is sent. All requests of one cycle share one short budget. A failure or an empty answer
+    changes nothing, so the alert goes out as it would have. After a failure nobody else is asked, because an
+    answer from one publisher alone could clear a version that the silent one lists as affected. `undecided`
+    tells whether an issue still needs more after the rows found so far. `answered` collects the issues whose
+    earlier answers are being checked again, whether or not every request succeeded."""
+    opts = version_lookup(conf["cfg"])
+    deadline = time.monotonic() + seconds
+    records = {name for name, entry in conf["cfg"].get("sources", {}).items()
+               if isinstance(entry, dict) and entry.get("type") == "cve_changes"} | {"cve_publications"}
+    steps = (("cve_org_versions", opts["url"], records,
+              lambda data: version_claims.from_cve(data["containers"]["cna"].get("affected"))),
+             ("nvd_versions", opts["nvd_url"], set(),
+              lambda data: version_claims.from_nvd(data["vulnerabilities"][0]["cve"])))
+    found = []
+    for vid in wanted:
+        rows = []
+        # A record stored before affected versions were read says nothing about them.
+        known = {row["sources"][0] for row in findings[vid]["records"] if row.get("version_claims")}
+        for name, url, same, read in steps:
+            left = deadline - time.monotonic()
+            if left <= 0:
+                print("  affected versions: no time left in this cycle, so the remaining alerts go out unchecked")
+                return found + rows
+            # A reader keeps its own records current. An earlier answer is asked for again only on purpose.
+            if same & known or name in known and answered is None:
+                continue
+            try:
+                claims = read(http_json(record_url(url, vid), min(left, timeout), tries=1))
+            except (OSError, http.client.HTTPException, AttributeError, TypeError, KeyError, IndexError, ValueError) as exc:
+                errors.append(f"{name}: the affected versions of {vid} could not be read ({type(exc).__name__})")
+                print("  " + errors[-1])
+                if answered is not None:
+                    answered[vid] = False
+                break
+            if claims:
+                rows.append({**fact(name, vid, []), "versions_only": True, "version_claims": claims})
+                if not undecided(vid, rows):
+                    break
+            elif name in known:
+                # The publisher took its ranges back, so they no longer prove anything.
+                rows.append({**fact(name, vid, []), "versions_only": True, "retract_document": True})
+        found += rows
+        if answered is not None:
+            answered.setdefault(vid, True)
+    return found
+
+
 def src_advisory(opts, products, cutoff, timeout, read=None):
     return publication_reader.collect(opts,cutoff,timeout,advisory_facts,PartialSourceError,read)
 
@@ -1516,8 +1608,9 @@ try:
     ENRICHMENT = {k:v["default"] for k,v in _settings["enrichment"]["properties"].items() if "default" in v}
     SOURCES = {name:STRUCTURED_READERS[spec["properties"]["type"]["const"]]
                for name,spec in PROFILES.items() if not spec.get("x-explicit")}
+    LOOKUP_DEFAULTS = {k:v["default"] for k,v in _settings["version_lookup"]["properties"].items()}
 except (OSError, ValueError, TypeError, KeyError, ConfigError):
-    PROFILES, SOURCES, ENRICHMENT = {}, {}, {}  # check_settings reports schema errors before collection
+    PROFILES, SOURCES, ENRICHMENT, LOOKUP_DEFAULTS = {}, {}, {}, {}  # check_settings reports schema errors before collection
 
 
 def structured_readers(cfg):
@@ -1565,10 +1658,15 @@ def combine(facts):
     """Merge what different sources say about the same flaw into one record.
     A record with no ID cannot be told apart from any other, so it is left out."""
     merged = {}
-    for f in facts:
+    # A row with affected versions and nothing else adds to a flaw that another row reports.
+    for f in sorted(facts, key=lambda row: bool(row.get("versions_only"))):
         if not f["id"] or f.get("retract_document"):
             continue
         m = merged.get(f["id"])
+        if f.get("versions_only"):
+            if m:
+                m["records"].append(f)
+            continue
         if not m:
             merged[f["id"]] = {**f, "records": [f], "pairs": list(f["pairs"]), "exploited_since": dict(_since(f)),
                                "complete_catalogs": set(f["exploited_sources"]) if f.get("listing_complete") else set()}
@@ -1927,43 +2025,124 @@ def group_origins(finding, conf):
     finding["exploited_confirmed_at"] = max(confirmed, learned) if confirmed and learned else confirmed
 
 
+def version_verdict(finding, product, status, conf, held=None):
+    """Whether the versions we run of one product are affected: {"status", "reason", "ranges", "gap"}.
+
+    Only claims about the listed labels can clear a version. A claim about a related label that could cover
+    it leaves doubt. `gap` means that asking another source could settle it. An alert already `held` is judged
+    by the last known list and by vendor support on the day it was held, so time alone does not reopen it.
+    Support is a question about the day of the run, not about the day the rules measure from."""
+    lists = conf.get("versions") or {}
+    entry = lists.get("known" if held else "current", {}).get(product["name"])
+    claims, labels = [], {}
+    for row in finding.get("records", ()):
+        for made in row.get("version_claims", ()):
+            pair = (made[0], made[1])
+            if pair not in labels:
+                labels[pair] = not excluded_label(product, made[1]) and label_applies(
+                    product["match"], *pair, lambda: list(labelled_contexts(finding, *pair)))
+            if labels[pair]:
+                claims.append(made)
+    named = [made for made in claims if entry and made[1].casefold() in entry["labels"]]
+    shown = named or claims
+    ranges = version_claims.describe(shown) if len({made[1].casefold() for made in shown}) == 1 else ""
+    verdict = {"status": "unknown", "ranges": ranges, "label": " ".join(shown[0][1].split()) if ranges else "", "gap": False}
+    if status != "confirmed":
+        return {**verdict, "reason": "the product itself is uncertain"}
+    if not entry:
+        return {**verdict, "reason": "no current list of installed versions"}
+    versions = installed.supported(entry, held["since"][:10] if held else lists["day"])
+    found, reason = version_claims.compare(named, versions)
+    if found == "not_affected":
+        others = [made for made in claims if made not in named]
+        doubt = next((made[1] for made in others for text, _ in versions if version_claims.judge(
+            made, version_claims.number(text))[0] in ("affected", "unknown")), None)
+        wording = [row[key] for row in finding.get("records", ()) for key in ("title", "description", "advisory_text")
+                   if row.get(key)]
+        if doubt:
+            found, reason = "unknown", f"the ranges for {doubt} could also apply"
+        elif conf.get("version_doubt") and _matches(wording, conf["version_doubt"]):
+            found, reason = "unknown", "a report casts doubt on the fix or the affected versions"
+    gap = found == "unknown" and not held and version_claims.incomplete(named, versions)
+    return {**verdict, "status": found, "reason": reason, "gap": gap}
+
+
 def assess(finding, conf):
     """The one place a flaw is judged. For each product it affects, returns
-    {"product", "ctx", "ignored_by", "set_aside", "results": [(rule, fired)]}. An ignore entry sets aside
-    only the evidence it matches, and rules see the rest. A product with no evidence left is ignored and
-    has no results.
+    {"product", "ctx", "ignored_by", "set_aside", "results": [(rule, fired)], "version", "holds", "holding"}.
+    An ignore entry sets aside only the evidence it matches, and rules see the rest. A product with no evidence
+    left is ignored and has no results. An entry with mode hold does the same, but `holds` keeps the rules it
+    stopped, so the alert can still be sent if the entry stops applying. `holding` names the hold entries that
+    matched, and `silenced` tells whether they left no evidence.
     Alerts, --explain and the back test all read this, so they cannot disagree."""
     group_origins(finding, conf)
-    out = []
+    entries = conf.get("ignores", [])
+    out, verdicts = [], {}
     for p, vendor, product, status in product_evidence(finding, conf["products"]):
         condition = p["possible"] if status == "uncertain" else p["match"]
+        held = finding.get("_held", {}).get(p["name"])
+        if (p["name"], status) not in verdicts:
+            today = version_verdict(finding, p, status, conf)
+            verdicts[p["name"], status] = version_verdict(finding, p, status, conf, held) if held else today, today
+        version, today = verdicts[p["name"], status]
         ctx = {**finding, "vendor": vendor, "product": product,
-               "stack": {"name": p["name"], "tags": p.get("tags", [])}}
+               "stack": {"name": p["name"], "tags": p.get("tags", []), "version_status": version["status"]}}
         contexts = []
         for evidence in labelled_contexts(finding,vendor,product):
             evidence["stack"] = ctx["stack"]
             if evaluate(condition, evidence):
                 contexts.append(evidence)
-        considered, set_aside = len(contexts), {}
-        for ig in conf.get("ignores", []):
-            kept = [c for c in contexts if not evaluate(ig["when"], c)]
-            if len(kept) < len(contexts):
-                entry = ig.get("name") or "ignore entry"
-                set_aside[entry] = set_aside.get(entry, 0) + len(contexts) - len(kept)
-                contexts = kept
-        ignored = ", ".join(map(repr, set_aside)) if set_aside and not contexts else None
-        results, matched = [], {}
-        if not ignored:
-            for rule in conf["rules"]:
-                if rule.get("scope", "confirmed") != status:
-                    continue
-                choice = next((c for c in contexts if evaluate(rule["when"], c)), None)
-                results.append((rule, choice is not None))
-                if choice is not None:
-                    matched[rule["name"]] = choice
-        out.append({"product": p, "ctx": ctx, "ignored_by": ignored, "set_aside": set_aside, "considered": considered,
-                    "results": results, "matched": matched, "status": status})
+        rules = [rule for rule in conf["rules"] if rule.get("scope", "confirmed") == status]
+        found = _apply_entries(entries, rules, contexts)
+        if held and today["status"] != version["status"]:
+            # What held the earlier alert may be out of date by now. It must not stop a more urgent one.
+            level = conf["tiers"].get(held["tier"], {}).get("rank", float("inf"))
+            urgent = [rule for rule in rules if conf["tiers"][rule["tier"]]["rank"] < level]
+            stack = {**ctx["stack"], "version_status": today["status"]}
+            newer = _apply_entries(entries, urgent, [{**c, "stack": stack} for c in contexts])
+            found = _apply_entries(entries, [rule for rule in rules if rule not in urgent], contexts)
+            found["matched"].update(newer["matched"])
+            found["holds"] += newer["holds"]
+        results = [] if found["ignored_by"] else [(rule, rule["name"] in found["matched"]) for rule in rules]
+        out.append({"product": p, "ctx": ctx, "considered": len(contexts), "results": results, "status": status,
+                    "version": version, **found})
     return out
+
+
+def _apply_entries(entries, rules, contexts):
+    """What the ignore entries leave of one product's evidence, and which rules fire on it."""
+    set_aside, holds, holding = {}, [], []
+    for ig in entries:
+        if ig.get("mode", "ignore") != "ignore":
+            continue
+        kept = [c for c in contexts if not evaluate(ig["when"], c)]
+        if len(kept) < len(contexts):
+            entry = ig.get("name") or "ignore entry"
+            set_aside[entry] = set_aside.get(entry, 0) + len(contexts) - len(kept)
+            contexts = kept
+    ignored = ", ".join(map(repr, set_aside)) if set_aside and not contexts else None
+    matched = {} if ignored else _firing(rules, contexts)
+    for ig in entries:
+        if ignored or ig.get("mode", "ignore") == "ignore":
+            continue
+        kept = [c for c in contexts if not evaluate(ig["when"], c)]
+        if len(kept) == len(contexts):
+            continue
+        left = _firing(rules, kept)
+        stopped = [(rule, matched[rule["name"]]) for rule in rules
+                   if rule["name"] in matched and rule["name"] not in left]
+        if stopped:
+            holds.append({"entry": ig.get("name") or "ignore entry", "stopped": stopped})
+        contexts, matched = kept, left
+        holding.append(ig.get("name") or "ignore entry")
+    return {"ignored_by": ignored, "set_aside": set_aside, "matched": matched, "holds": holds, "holding": holding,
+            "silenced": bool(holding) and not contexts}
+
+
+def _firing(rules, contexts):
+    """{rule name: the first piece of evidence that fires it}"""
+    choices = ((rule["name"], next((c for c in contexts if evaluate(rule["when"], c)), None)) for rule in rules)
+    return {name: choice for name, choice in choices if choice is not None}
 
 
 def uses_advisory(condition):
@@ -1974,8 +2153,10 @@ def uses_advisory(condition):
     return any(uses_advisory(c) for c in condition.get("all", condition.get("any", [])))
 
 
-def apply_rules(findings, conf, *, matched_pairs=None):
-    """Turn findings into alerts. Keep the most urgent tier per flaw."""
+def apply_rules(findings, conf, *, matched_pairs=None, holds=None, gaps=None):
+    """Turn findings into alerts. Keep the most urgent tier per flaw.
+    `holds` collects the alerts a hold entry stopped. `gaps` collects the IDs of alerts whose
+    affected versions another source might still settle."""
     alerts = []
     sources = conf.get("cfg", {}).get("sources", {})
     labels = conf.get("cfg", {}).get("delivery", {}).get("timeline_labels", {})
@@ -1983,8 +2164,13 @@ def apply_rules(findings, conf, *, matched_pairs=None):
         by_tier, pages = {}, {}
         for hit in assess(f, conf):
             p, ctx = hit["product"], hit["ctx"]
+            if holds is not None:
+                holds.extend(version_holds.candidates(f["id"], hit, conf["tiers"], lambda rule, c: render(
+                    rule.get("why") or rule["name"], c, labels)))
             for r, fired in hit["results"]:
                 if fired:
+                    if gaps is not None and hit["version"]["gap"]:
+                        gaps.add(f["id"])
                     ctx = hit["matched"][r["name"]]
                     if matched_pairs is not None:
                         matched_pairs.setdefault((f["id"], r["tier"]), set()).add((ctx["vendor"], ctx["product"]))
@@ -2009,6 +2195,9 @@ def apply_rules(findings, conf, *, matched_pairs=None):
                         a["assessment_sources"].append(source)
                     why = render(r.get("why") or r["name"], ctx, labels)
                     a["stack"] += [p["name"]] if p["name"] not in a["stack"] else []
+                    line = version_line(p["name"], hit["version"])
+                    if line and line not in a.setdefault("versions", []):
+                        a["versions"].append(line)
                     a["why"] += [why] if why not in a["why"] else []
                     a["rules"] += [r["name"]] if r["name"] not in a["rules"] else []
         tiers = sorted(by_tier, key=lambda t: conf["tiers"][t]["rank"])
@@ -2024,6 +2213,14 @@ def apply_rules(findings, conf, *, matched_pairs=None):
     alerts.sort(key=lambda a: a["date"] or "", reverse=True)       # newest first...
     alerts.sort(key=lambda a: conf["tiers"][a["tier"]]["rank"])    # ...most urgent tier on top
     return alerts
+
+
+def version_line(name, version):
+    """What an alert says about versions. Never which versions we run."""
+    line = f"Affected {version['label'] or name} versions: {version['ranges']}" if version["ranges"] else ""
+    if version["status"] == "affected":
+        line += (". " if line else f"{name}: ") + "An installed version is affected"
+    return line
 
 
 def explain(vid, findings, conf, errors=()):
@@ -2050,6 +2247,11 @@ def explain(vid, findings, conf, errors=()):
     for h in hits:
         name = h["product"]["name"]
         print(f"  {name}: {h['status']}")
+        if h["version"]["ranges"]:
+            print(f"    Affected versions: {h['version']['ranges']}")
+        print(f"    Installed versions: {h['version']['status']} ({h['version']['reason']})")
+        for held in h["holds"]:
+            print(f"    HELD BACK by {held['entry']!r}: " + ", ".join(rule["name"] for rule, _ in held["stopped"]))
         if "inventory" in conf:
             print("    Watched via", selection_reason(conf, h["product"]))
         if h["ignored_by"]:
@@ -2093,6 +2295,8 @@ def alert_timeline(finding, alert, seen, tiers, now, labels, pairs):
                 reporters.update(row.get("exploited_sources") or ())
 
     for row in finding["records"]:
+        if row.get("versions_only"):
+            continue
         incidental = row.get("advisory_id_basis") == "body" and not row["pairs"] and row.get("cvss") is None
         if not row.get("exploited_sources") and (row.get("daily_score") or incidental):
             continue
@@ -2137,11 +2341,15 @@ def alert_timeline(finding, alert, seen, tiers, now, labels, pairs):
     return "\n".join(["Timeline (UTC)", *lines])
 
 
+def reasons(alert):
+    return [*alert["why"], *alert.get("versions", ())]
+
+
 def plain_text(alerts, errors, tiers, notice=None):
     lines = list(notice["lines"]) if notice else []
     for a in alerts:
         lines += [f"[{tiers[a['tier']]['label']}] {', '.join(a['stack'])}", f"  {a['id']}  {a['title']}",
-                  f"  {' / '.join(a['why'])}"]
+                  f"  {' / '.join(reasons(a))}"]
         if a.get("timeline"):
             lines.extend(["", a["timeline"]])
         if a["link"]:
@@ -2186,7 +2394,7 @@ def teams_payload(alerts, errors, tiers, limit, notice=None):
             {"type": "TextBlock", "weight": "Bolder", "color": t.get("teams_colour", "Default"), "wrap": True,
              "separator": True, "text": f"{t['label']} | {', '.join(a['stack'])}"},
             {"type": "TextBlock", "wrap": True, "text": f"**{a['id']}** {a['title']}"},
-            {"type": "TextBlock", "wrap": True, "isSubtle": True, "text": " / ".join(a["why"])},
+            {"type": "TextBlock", "wrap": True, "isSubtle": True, "text": " / ".join(reasons(a))},
         ]
         if a.get("references"):
             links = " · ".join(f"[{vid}]({url})" for vid,url in a["references"])
@@ -2253,7 +2461,7 @@ def send_slack(ch, alerts, errors, tiers, limit, timeout, notice=None):
         room = 2900 - len(heading) - len(links)
         if len(timeline) > room:
             timeline = "\n… timeline omitted for length …"
-        reason = esc(" / ".join(a["why"]))
+        reason = esc(" / ".join(reasons(a)))
         budget = room - len(timeline) - 3
         if len(reason) > budget:
             reason = reason[:max(0, budget - 1)] + "…"
@@ -2288,6 +2496,8 @@ def send_incident_io(ch, alerts, errors, tiers, limit, timeout, notice=None):
         title = f"{alert['id']} | {', '.join(alert['stack'])} | {alert['title']}"
         description = incident_description(alert, errors, tiers, notice)
         key = alert_key(alert)
+        if alert.get("reopened"):
+            key += "|" + alert["reopened"]      # incident.io would drop it as a copy of the earlier alert
         metadata = {"id": alert["id"], "tier": alert["tier"], "test": alert["id"] == "TEST-0000"}
         priority = tiers[alert["tier"]].get("incident_io_priority")
         if priority:
@@ -2345,7 +2555,7 @@ def send_email(ch, alerts, errors, tiers, limit, timeout, notice=None):
         link = f' <a href="{escape(a["link"])}">Details</a>' if a["link"] else ""
         rows.append(f'<p style="margin:0 0 14px 0"><b style="color:{escape(t.get("email_colour", "#333"))}">'
                     f'{escape(t["label"])}</b> | {escape(", ".join(a["stack"]))}<br><b>{escape(a["id"])}</b> '
-                    f'{escape(a["title"])}<br><span style="color:#555">{escape(" / ".join(a["why"]))}</span>{link}</p>')
+                    f'{escape(a["title"])}<br><span style="color:#555">{escape(" / ".join(reasons(a)))}</span>{link}</p>')
         if a.get("timeline"):
             rows.append(f'<pre style="white-space:pre-wrap">{escape(a["timeline"])}</pre>')
     rows += [f'<p style="color:#c62828">Source failed: {escape(e)}</p>' for e in errors]
@@ -2419,6 +2629,14 @@ def intended_channels(delivery, active):
     return routes
 
 
+def shared_versions(group):
+    """One line when every issue in the row has the same ranges, otherwise one per issue."""
+    lines = [a.get("versions", []) for a in group]
+    if all(line == lines[0] for line in lines):
+        return lines[0]
+    return [f"{a['id']}: {'. '.join(line)}" for a, line in zip(group, lines) if line]
+
+
 def chat_row(group):
     if len(group)==1:
         return group[0]
@@ -2428,6 +2646,7 @@ def chat_row(group):
         shared = ""
     return {**first, "group_count":len(group), "id":f"{len(group)} CVEs",
             "title":first["date"][:10], "why":first["rules"], "link":"", "timeline":shared,
+            "versions":shared_versions(group),
             "references":[(a["id"],a["link"]) for a in group]}
 
 
@@ -2680,8 +2899,17 @@ def main(argv=None, *, on_complete=None):
             print("Inactive delivery channels:", ", ".join(sorted(missing)))
             return 1
         return result
+    if "--held" in flags:
+        try:
+            version_holds.show(load_state(state_path).get("held", {}), tiers)
+        except StateError as e:
+            print(f"State file problem: {e}")
+            return 2
+        return 0
     if "--check" in flags:
         print("Configuration is valid.")
+        versions = load_versions(conf, {})
+        print("Installed versions:", "; ".join(versions.lines) or "none listed, so every version is unknown")
         if "inventory" in conf:
             conf["inventory"].report()
         print(f"Products ({len(conf['products'])} enabled of {len(conf['all_products'])}):")
@@ -3022,9 +3250,10 @@ def collect(conf, timeout, cutoff, full, state=None):
     return facts, errors
 
 
-def stored_finding(conf, state, vid, now, rule_time, options, added=None):
+def stored_finding(conf, state, vid, now, rule_time, options=None, added=None):
+    """An issue from the evidence on disk. Without `options` it includes sources that are switched off."""
     rows = (restore_record(row) for row in state["evidence"].get(vid, ()))
-    finding = combine(r for r in rows if usable_evidence(r, now, options, explicit=True)).get(vid)
+    finding = combine(r for r in rows if options is None or usable_evidence(r, now, options, explicit=True)).get(vid)
     if finding:
         return prepare_finding(finding, state, conf, now, rule_time, added)
 
@@ -3061,11 +3290,38 @@ def subscribed_sources(cfg, reporting=()):
     enrichment = cfg.get("enrichment", {})
     if enrichment.get("enabled"):
         options["cve_org"] = enrichment
+    if version_lookup(cfg).get("enabled"):
+        options.update((name, {}) for name in VERSION_LOOKUPS)
     return options
 
 
-def judge(conf, state, facts, rule_time, baseline, *, track_selection=False, explain_id=None, subscriptions=None):
-    """Reconcile current observations with earlier evidence before checking the rules."""
+def load_versions(conf, state):
+    """Settle the installed versions once per run. A problem with the list only makes versions unknown."""
+    cfg = conf["cfg"]
+    view = installed.read(conf["base"] / cfg.get("installed_path", installed.DEFAULT_FILE), "installed_path" in cfg,
+                          conf.get("all_products", conf["products"]), state.get("installed", {}), clock())
+    conf["versions"] = {"current": view.current, "known": view.known, "day": clock().date().isoformat()} if view.known else {}
+    conf["version_notes"] = view.notes
+    return view
+
+
+def decide(conf, findings, vids, matched_pairs, holds, gaps=None):
+    """Judge these issues, each with date tests measured from its own rule time."""
+    groups, alerts = {}, []
+    for vid in vids:
+        groups.setdefault(findings[vid]["rule_time"], {})[vid] = findings[vid]
+    for since, group in groups.items():
+        with clock_set(since):
+            alerts.extend(apply_rules(group, conf, matched_pairs=matched_pairs, holds=holds, gaps=gaps))
+    return alerts
+
+
+def judge(conf, state, facts, rule_time, baseline, *, track_selection=False, explain_id=None, subscriptions=None,
+          lookup=None):
+    """Reconcile current observations with earlier evidence before checking the rules.
+
+    `lookup(findings, ids, undecided)` can add affected versions for alerts that are about to go out. Its rows
+    join the inputs of this cycle, so a replay sees the same evidence."""
     now = clock()
     cfg = conf.get("cfg", {})
     facts = list(facts)
@@ -3080,6 +3336,11 @@ def judge(conf, state, facts, rule_time, baseline, *, track_selection=False, exp
         "partial": sorted({r["sources"][0] for r in facts if r.get("_partial")}),
         "recovery": {r["sources"][0]: r["_rule_time"].isoformat() for r in facts if r.get("_rule_time")},
     }
+    if conf.get("versions"):
+        # The list changes over time. A replay has to use the one that applied here.
+        state["_decision"]["installed"] = conf["versions"]
+    if "versions" in conf:
+        state["installed"] = conf["versions"].get("known", {})
     facts = reconcile_ids(state, facts)
     if conf["escalate_only"]:
         for batch in state.get("pending", {}).values():
@@ -3098,14 +3359,33 @@ def judge(conf, state, facts, rule_time, baseline, *, track_selection=False, exp
                 findings[vid] = stored
     if track_selection:
         revisit_selection(conf, state, findings, now, rule_time, options)
-    groups = {}
-    for vid, finding in findings.items():
-        groups.setdefault(finding["rule_time"], {})[vid] = finding
-    alerts = []
-    matched_pairs = {}
-    for since, group in groups.items():
-        with clock_set(since):
-            alerts.extend(apply_rules(group, conf, matched_pairs=matched_pairs))
+    held = state.setdefault("held", {})
+    for vid in held.keys() & findings.keys():
+        findings[vid]["_held"] = version_holds.standing(held, vid)
+    # Outstanding work prevents requeueing without claiming that a sender has accepted it.
+    outstanding = {alert_key(a) for batch in state.get("pending", {}).values() for a in batch}
+    def unsent(alert):
+        return is_new(alert, state["seen"], conf) and is_new(alert, outstanding, conf)
+    matched_pairs, holds, gaps = {}, [], set()
+    alerts = decide(conf, findings, findings, matched_pairs, holds, gaps)
+    if lookup and gaps and not baseline:
+        wanted = [a["id"] for a in by_urgency([a for a in alerts if a["id"] in gaps and unsent(a)], conf["tiers"])
+                  if CVE_RE.fullmatch(a["id"])]
+        def undecided(vid, rows):
+            wider = {**findings[vid], "records": findings[vid]["records"] + rows}
+            return any(hit["version"]["gap"] for hit in assess(wider, conf))
+        rows = lookup(findings, list(dict.fromkeys(wanted)), undecided) if wanted else []
+        rows = [row for row in rows if options is None or row["sources"][0] in options]
+        looked_up = {row["id"] for row in rows}
+        list(remember_evidence(state, rows, now, options, explicit=subscriptions is not None))
+        for vid in looked_up:
+            stored = [restore_record(row) for row in state["evidence"][vid] if row.get("versions_only")]
+            findings[vid]["records"] = [row for row in findings[vid]["records"] if not row.get("versions_only")] + [
+                row for row in stored if usable_evidence(row, now, options, explicit=subscriptions is not None)]
+        if looked_up:
+            alerts = [a for a in alerts if a["id"] not in looked_up]
+            holds = [h for h in holds if h["id"] not in looked_up]
+            alerts += decide(conf, findings, looked_up, matched_pairs, holds)
     queue = state.setdefault("unresolved", {})
     for vid, finding in findings.items():
         if finding.get("verified_at"):
@@ -3124,15 +3404,118 @@ def judge(conf, state, facts, rule_time, baseline, *, track_selection=False, exp
             if a.get("send_on_first_run") and key in silent:
                 silent.remove(key)
                 state["seen"].pop(key, None)
-    # Outstanding work prevents requeueing without claiming that a sender has accepted it.
-    outstanding = {alert_key(a) for batch in state.get("pending", {}).values() for a in batch}
-    new = by_urgency([a for a in alerts if is_new(a, state["seen"], conf)
-                      and is_new(a, outstanding, conf)], conf["tiers"])
+    new = by_urgency([a for a in alerts if unsent(a)], conf["tiers"])
+    rank = {name: tier["rank"] for name, tier in conf["tiers"].items()}
+    def lost(hold):
+        # Not lost when other evidence still raises the same product at that level, or the baseline is silent.
+        return unsent(hold) and not any(
+            a["id"] == hold["id"] and hold["product"] in a["stack"] and rank[a["tier"]] <= rank[hold["tier"]]
+            for a in alerts) and not (baseline and not hold["announce"]
+                                       and conf["tiers"][hold["tier"]].get("first_run", "send") == "record")
+    def stopped_alert(hold):
+        """What would have gone out for this product if nothing had held it back."""
+        finding = findings[hold["id"]]
+        alone = {**conf, "products": [p for p in conf["products"] if p["name"] == hold["product"]],
+                 "ignores": [ig for ig in conf.get("ignores", []) if ig.get("mode", "ignore") == "ignore"],
+                 "escalate_only": False}
+        with clock_set(finding["rule_time"]):
+            return next(a for a in apply_rules({hold["id"]: finding}, alone) if a["tier"] == hold["tier"])
+    version_holds.remember(held, [hold for hold in holds if lost(hold)], rank, now, {
+        vid: finding["rule_time"].isoformat() for vid, finding in findings.items()}, stopped_alert)
+    # A hold can also end because our versions changed, with no news about the issue itself.
+    new = release_holds(conf, state, findings, new, matched_pairs, now, unsent, (
+        lambda vid: stored_finding(conf, state, vid, now, rule_time, options),
+        lambda vid: stored_finding(conf, state, vid, now, rule_time)))
     labels = cfg.get("delivery", {}).get("timeline_labels", {})
     for a in new:
         a["timeline"] = alert_timeline(findings[a["id"]], a, state["seen"], conf["tiers"], now, labels,
                                        matched_pairs[a["id"], a["tier"]])
     return findings, new
+
+
+def release_holds(conf, state, findings, new, matched_pairs, now, unsent, stored):
+    """Send what a hold kept back once no hold entry applies any more, judged as of the day it began.
+
+    The issue may already have alerted for another product, its dates may have left every rule's window, and
+    later evidence may have changed what the rules see. None of that may keep the alert from going out.
+    `stored` reads an issue from disk, first as the rules would see it, then with sources switched off since."""
+    held, tiers = state["held"], conf["tiers"]
+    enabled = {rule["name"] for rule in conf["rules"]}
+    entries = {ig.get("name") or "ignore entry" for ig in conf.get("ignores", []) if ig.get("mode") == "hold"}
+    for vid in sorted(vid for vid in held if version_holds.active(held, vid)):
+        seen = findings.get(vid) or stored[0](vid)
+        for name, entry in version_holds.standing(held, vid).items():
+            product = next((p for p in conf["products"] if p["name"] == name), None)
+            if not product:
+                continue      # not watched now; decide when it is watched again
+            # Switching a source off takes its alerts away, but not one it had already raised.
+            finding = next((f for read in (lambda _: seen, stored[1]) if (f := read(vid))
+                            and any(product_evidence(f, [product]))), None)
+            if not finding:
+                continue      # every source took the product back
+            alone, then = {**conf, "products": [product]}, {**finding, "_held": {name: entry}}
+            with clock_set(parse_dt(entry["judged"])):
+                hits = assess(then, alone)
+                alerts = apply_rules({vid: then}, alone)
+            if all(h["ignored_by"] for h in hits):
+                continue      # another entry ignores it
+            verdict = hits[0]["version"]
+            level = tiers.get(entry["tier"], {}).get("rank", float("inf"))
+            def as_urgent(a):
+                return tiers[a["tier"]]["rank"] <= level
+            sent = [a for a in new if a["id"] == vid and name in a["stack"] and as_urgent(a)]
+            fresh = sent or sorted((a for a in alerts if as_urgent(a)), key=lambda a: a["tier"] != entry["tier"])
+            # Another entry keeps the alert only if it stops the rule too, or leaves nothing to judge.
+            own = {entry["entry"]} & entries or entries
+            if not fresh and any(own & set(h["holding"]) or h["silenced"] or any(
+                    as_urgent(rule) for stop in h["holds"] for rule, _ in stop["stopped"]) for h in hits):
+                # It still holds. A hold that was narrowed since can let a less urgent alert through.
+                if not any(a["id"] == vid for a in new) and alerts and unsent(alerts[0]):
+                    findings[vid] = finding
+                    matched_pairs.setdefault((vid, alerts[0]["tier"]), set()).update(finding["pairs"])
+                    new.append(alerts[0])
+                continue
+            saved = entry["alert"]
+            if not fresh and saved["tier"] in tiers and enabled & set(saved.get("rules", ())):
+                line = version_line(name, verdict)
+                fresh = [{**saved, "id": vid, "versions": [line] if line else []}]
+            fresh = fresh or alerts
+            entry.update(ended=now.isoformat(), ended_reason="no enabled rule raises it" if not fresh else verdict["reason"]
+                         if verdict["status"] != "not_affected" else "the entry no longer covers it")
+            if not fresh:
+                continue
+            findings[vid] = finding
+            waiting = [a for batch in state.get("pending", {}).values() for a in batch if a["id"] == vid]
+            alert = version_holds.reopen(fresh[0], entry, [*waiting, *(a for a in new if a["id"] == vid)], tiers, now,
+                                         verdict["status"])
+            matched_pairs.setdefault((vid, alert["tier"]), set()).update(
+                (h["ctx"]["vendor"], h["ctx"]["product"]) for h in hits)
+            # The joined alert speaks for the issue, unless every level is meant to go out.
+            new = [a for a in new if a["id"] != vid or not conf["escalate_only"] and alert_key(a) != alert_key(alert)]
+            new.append(alert)
+    return by_urgency(new, tiers)
+
+
+def due_again(state):
+    """Issues held back on an answer we had to ask for, which no reader would correct. They are asked about daily."""
+    now, due = clock(), {}
+    for vid in state["held"]:
+        entries = version_holds.standing(state["held"], vid).values()
+        rows = [restore_record(row) for row in state["evidence"].get(vid, ())]
+        asked = [row["observed_at"] for row in rows if row["sources"][0] in VERSION_LOOKUPS]
+        if entries and asked and CVE_RE.fullmatch(vid) and all(
+                (parse_dt(entry.get("ask_after")) or max(asked) + timedelta(days=1)) <= now for entry in entries):
+            due[vid] = {"records": rows}
+    return due
+
+
+def ask_again(state, lookup):
+    now = clock()
+    rows, answered = lookup.again(due_again(state))
+    for vid, complete in answered.items():
+        for entry in version_holds.standing(state["held"], vid).values():
+            entry["ask_after"] = (now + (timedelta(days=1) if complete else timedelta(hours=1))).isoformat()
+    return rows
 
 
 def first_run_policy(alerts, tiers, state, now):
@@ -3150,6 +3533,7 @@ def investigate(conf, explain_id, timeout, state=None):
     """--dry-run and --explain: look, but send nothing and remember nothing."""
     if state is None:
         state = load_state(conf["state_path"])
+    load_versions(conf, state)
     cutoff, full, rule_time, baseline = plan(conf, state)
     # A read-only inspection must not look empty simply because a poll is not due.
     conf = {**conf, "cfg": {**conf["cfg"], "poll_minutes": {}}}
@@ -3158,7 +3542,11 @@ def investigate(conf, explain_id, timeout, state=None):
         errors.extend(conf["inventory"].errors)
         if not explain_id:
             conf["inventory"].report()
-    findings, new = judge(conf, state, facts, rule_time, baseline, track_selection=True, explain_id=explain_id)
+    find_versions = lookup_for(conf, timeout)
+    findings, new = judge(conf, state, facts, rule_time, baseline, track_selection=True, explain_id=explain_id,
+                          lookup=find_versions)
+    if find_versions:
+        errors.extend(find_versions.take_errors())
     if baseline:
         new = first_run_policy(new, conf["tiers"], state, clock().isoformat())
     if explain_id:
@@ -3195,7 +3583,7 @@ def restore_observation_history(state):
     for vid, saved in state.get("evidence", {}).items():
         if vid in first and vid in flaws:
             continue
-        rows = [restore_record(row) for row in saved]
+        rows = [restore_record(row) for row in saved if not row.get("versions_only")]
         earliest = min((row["observed_at"] for row in rows if row.get("observed_at")), default=None)
         if earliest:
             first.setdefault(vid, earliest.isoformat())
@@ -3218,6 +3606,7 @@ def load_state(path):
         if any(not isinstance(stamp, str) or not parse_dt(stamp)
                for stamp in state.get("first_observed", {}).values()):
             raise ValueError("invalid first_observed timestamp")
+        version_holds.validate(state.get("held", {}), state.get("installed", {}))
         selection = state.get("judged_selection", [])
         if not isinstance(selection, list) or not all(isinstance(name, str) for name in selection):
             raise ValueError("invalid judged_selection")
@@ -3233,6 +3622,7 @@ def load_state(path):
                 "judged_selection": selection,
                 "first_observed": state.get("first_observed", {}),
                 "inventory": state.get("inventory", {}),
+                "held": state.get("held", {}), "installed": state.get("installed", {}),
                 **({"_baseline_silent": set(silent)} if silent and not state.get("last_run") else {}),
                 "issue_links": dict(state.get("issue_links") or {}),
                 "aliases": dict(state.get("aliases") or {}), "unresolved": dict(state.get("unresolved") or {}),
@@ -3532,7 +3922,8 @@ class DeliveryJournal:
         if stamp:
             seen = self.record["seen"]
             keys = {alert_key(a): stamp for a in batch}
-            self.first_accepted.update({alert_key(a): a for a in batch if alert_key(a) not in seen})
+            self.first_accepted.update({alert_key(a): a for a in batch
+                                        if alert_key(a) not in seen or a.get("reopened")})
             self.receipt["accepted"].setdefault(name, {}).update(keys)
             for key in keys:
                 seen.setdefault(key, stamp)
@@ -3620,6 +4011,35 @@ class RunSummary:
                 self.since[name] = (parse_dt(self.previous_starts.get(name)) or clock()).isoformat()
 
 
+class VersionLookup:
+    """Affected versions on request, with one time budget for the whole run, however many groups it reads."""
+    def __init__(self, conf, timeout):
+        self.conf, self.timeout = conf, timeout
+        self.left = version_lookup(conf["cfg"])["seconds"]
+        self.errors = []
+
+    def __call__(self, findings, wanted, undecided, answered=None):
+        started = time.monotonic()
+        try:
+            return look_up_versions(self.conf, findings, wanted, undecided, self.timeout, self.left, self.errors, answered)
+        finally:
+            self.left -= time.monotonic() - started
+
+    def again(self, findings):
+        """Repeat earlier questions. {issue: whether everyone answered} decides when to ask next."""
+        answered = {}
+        rows = self(findings, list(findings), lambda *_: True, answered)
+        return rows, answered
+
+    def take_errors(self):
+        errors, self.errors = self.errors, []
+        return errors
+
+
+def lookup_for(conf, timeout):
+    return VersionLookup(conf, timeout) if conf.get("versions") and version_lookup(conf["cfg"])["enabled"] else None
+
+
 def alert_run(conf, channels, limit, timeout, keep_alive=lambda: None, *, on_complete=None):
     """Commit ready observations on the lock-owning thread while other origins finish."""
     state = load_state(conf["state_path"])
@@ -3635,27 +4055,37 @@ def alert_run(conf, channels, limit, timeout, keep_alive=lambda: None, *, on_com
         summary.add_errors(conf["inventory"].errors)
         for error in summary.errors:
             print("INCOMPLETE:", error)
+    load_versions(conf, state)
+    find_versions = lookup_for(conf, timeout)
     cutoff, full, rule_time, baseline = plan(conf, state)
     lookup = conf["cfg"].get("enrichment", {}).get("enabled", False)
+    recheck = bool(find_versions)
+
+    def follow_up():
+        return lookup and state["unresolved"] or recheck and due_again(state)
 
     def dispatch(facts, errors, sources, last):
         state["polled"] = sources
         summary.add_errors(errors)
         keep_alive()
-        findings, new = judge(conf, state, facts, rule_time, baseline, track_selection=True)
+        findings, new = judge(conf, state, facts, rule_time, baseline, track_selection=True, lookup=find_versions)
+        if find_versions:
+            summary.add_errors(find_versions.take_errors())
         cancel_ignored_retries(conf, state, findings)
         summary.examined.update(findings)
-        final = last and not (lookup and state["unresolved"])
+        final = last and not follow_up()
         return dispatch_batch(conf, state, new, findings, channels, limit, timeout, keep_alive,
                               summary, baseline, final)
 
     for facts, errors, sources, last in polling_batches(conf, timeout, cutoff, full, state, keep_alive):
         if not dispatch(facts, errors, sources, last):
             return 1
-    if lookup and state["unresolved"]:
-        lookup = False
+    if follow_up():
         # A freshly issued uncertain warning is immediately eligible for confirmation.
-        extra, problems, sources = lookup_batch(conf, state, timeout)
+        extra, problems, sources = lookup_batch(conf, state, timeout) if lookup and state["unresolved"] else ([], [], [])
+        # New alerts had the first claim on the time for version lookups. What is left checks the open holds.
+        extra += ask_again(state, find_versions) if recheck else []
+        lookup = recheck = False
         if not dispatch(extra, problems, sources, True):
             return 1
     if on_complete:
@@ -3685,6 +4115,7 @@ def dispatch_batch(conf, state, new, findings, channels, limit, timeout, keep_al
               "judged_selection": state["judged_selection"],
               "first_observed": state["first_observed"],
               "issue_links": state["issue_links"],
+              "held": state["held"], "installed": state.get("installed", {}),
               "aliases": state["aliases"], "unresolved": state["unresolved"],
               "evidence": state["evidence"], "coverage": state["coverage"],
               "seen": seen, "source_errors": state["source_errors"],
@@ -3727,6 +4158,8 @@ def dispatch_batch(conf, state, new, findings, channels, limit, timeout, keep_al
     if to:
         notice = {"title": "Setpoint is running",
                   "lines": heartbeat_lines(tally, len(summary.examined), len(conf["products"]), pending)}
+        notice["lines"] += version_holds.summary(state["held"], parse_dt(beat.get("sent_at")))
+        notice["lines"] += conf.get("version_notes", [])
         review = record.get("inventory", {}).get("review")
         if review:
             notice["lines"].append(f"Inventory review due for {review} product(s). Run --check.")

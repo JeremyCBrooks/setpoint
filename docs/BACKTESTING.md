@@ -6,6 +6,9 @@ Run commands from the project root. Evaluation never sends alerts or changes liv
 state. Paths inside a definition resolve relative to its file. CLI paths start in the working
 directory.
 
+Replay of local observations uses the [installed versions](VERSIONS.md) recorded in each cycle. Other
+evaluations treat every installed version as unknown.
+
 Replay uses a fixed product selection. It never reads a live Farpoint export or reconstructs
 changes to subscriptions. Use the [offline inventory checks](INVENTORY.md#offline-verification)
 to test changes to the watch list.
